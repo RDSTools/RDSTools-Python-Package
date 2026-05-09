@@ -1,5 +1,6 @@
 import pandas as pd
 import numpy as np
+import warnings
 import patsy
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
@@ -12,7 +13,7 @@ class RDSRegressionResult:
     """Custom class that displays RDS regression results in a formatted way"""
 
     def __init__(self, coefficients, r_squared, f_statistic, formula, n_original,
-                 is_weighted=False, var_est_method='naive', bootstrap_estimates=None,
+                 n_analysis=None, is_weighted=False, var_est_method='naive', bootstrap_estimates=None,
                  node_counts=None, n_iterations=None, residual_std_error=None, results_object=None,
                  df_resid=None, logistic_info=None):
 
@@ -22,6 +23,7 @@ class RDSRegressionResult:
         self.f_statistic = f_statistic
         self.formula = formula
         self.n_original = n_original
+        self.n_analysis = n_analysis if n_analysis is not None else n_original
         self.is_weighted = is_weighted
         self.var_est_method = var_est_method
         self.bootstrap_estimates = bootstrap_estimates or []
@@ -128,6 +130,7 @@ class RDSRegressionResult:
 
         # Basic output (similar to mean.py format)
         lines.append(f"n_Data                  {self.n_original}")
+        lines.append(f"n_Analysis              {round(self.n_analysis)}")
         lines.append(f"Weight                  {weight_text}")
         lines.append(f"SE Method               {self.var_est_method}")
 
@@ -136,6 +139,8 @@ class RDSRegressionResult:
             lines.append("")
             lines.append("— Resample Summary —")
             lines.append(f"n_Iteration     {self.n_iterations}")
+            n_dropped = self.n_iterations - len(self.node_counts)
+            lines.append(f"n_Dropped       {n_dropped}")
             lines.append("n_Resample      Mean    SD")
 
             node_sd = round(np.std(self.node_counts), 2) if self.node_counts else 'NA'
@@ -207,7 +212,11 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
             (1) SE method: variance estimation method
             (2) Weight: indicator of whether weighted analysis was used
             (3) n_Data: total number of observations in the input data
-            (4) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+            (4) n_Analysis: number of observations used in the analysis
+                (after NA removal across all formula terms)
+            (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+            (6) n_Dropped: number of bootstrap iterations skipped due to errors
+                (if SE method is not 'naive')
 
         resample_summary
             Descriptive summary of resamples if var_est is not 'naive': mean, SD,
@@ -398,6 +407,7 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
             f_statistic=f_statistic,
             formula=formula,
             n_original=n_original,
+            n_analysis=int(results.nobs),
             is_weighted=(weight is not None),
             var_est_method="Naive" if var_est is None else var_est,
             residual_std_error=residual_std_error,
@@ -480,55 +490,60 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
         bootstrap_aic = []
         node_counts = []
 
-        for resample_id in merged_data['RESAMPLE.N'].unique():
-            resample_data = merged_data[merged_data['RESAMPLE.N'] == resample_id]
-            node_counts.append(len(resample_data))
+        # Suppress numerical warnings that occur on degenerate resamples
+        # (e.g., all-identical y values produce divide-by-zero in R² calculation).
+        # The resulting NaN values are filtered out via np.nanmean during aggregation.
+        with warnings.catch_warnings():
+            warnings.filterwarnings("ignore", category=RuntimeWarning)
+            for resample_id in merged_data['RESAMPLE.N'].unique():
+                resample_data = merged_data[merged_data['RESAMPLE.N'] == resample_id]
 
-            try:
-                if model_type == 'linear':
-                    if weight is None:
-                        resample_model = smf.ols(formula=formula, data=resample_data)
-                        resample_results = resample_model.fit()
-                    else:
-                        resample_model = smf.wls(formula=formula, data=resample_data, weights=resample_data[weight])
-                        resample_results = resample_model.fit()
-
-                    # Collect model fit statistics for linear regression
-                    bootstrap_r_squared.append(resample_results.rsquared)
-                    bootstrap_adj_r_squared.append(resample_results.rsquared_adj)
-                    bootstrap_f_stats.append(resample_results.fvalue)
-                    bootstrap_rse.append(np.sqrt(resample_results.mse_resid))
-                    bootstrap_df_resid.append(resample_results.df_resid)
-
-                else:
-                    # Logistic regression using GLM for proper weighting
-                    y_resample, X_resample = patsy.dmatrices(formula, resample_data, return_type='dataframe')
-
-                    if weight is None:
-                        resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial())
-                        try:
+                try:
+                    if model_type == 'linear':
+                        if weight is None:
+                            resample_model = smf.ols(formula=formula, data=resample_data)
                             resample_results = resample_model.fit()
-                        except:
-                            resample_results = resample_model.fit_regularized(alpha=0.01)
-                    else:
-                        resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial(),
-                                                freq_weights=resample_data[weight])
-                        try:
+                        else:
+                            resample_model = smf.wls(formula=formula, data=resample_data, weights=resample_data[weight])
                             resample_results = resample_model.fit()
-                        except:
-                            resample_results = resample_model.fit_regularized(alpha=0.01)
 
-                    # Collect logistic regression statistics
-                    bootstrap_df_resid.append(resample_results.df_resid)
-                    bootstrap_null_deviance.append(resample_results.llnull * -2)
-                    bootstrap_residual_deviance.append(resample_results.llf * -2)
-                    bootstrap_aic.append(resample_results.aic)
+                        # Collect model fit statistics for linear regression
+                        bootstrap_r_squared.append(resample_results.rsquared)
+                        bootstrap_adj_r_squared.append(resample_results.rsquared_adj)
+                        bootstrap_f_stats.append(resample_results.fvalue)
+                        bootstrap_rse.append(np.sqrt(resample_results.mse_resid))
+                        bootstrap_df_resid.append(resample_results.df_resid)
 
-                bootstrap_estimates.append(resample_results.params)
-            except Exception as e:
-                # Skip this bootstrap sample if there's an error
-                print(f"Error in bootstrap sample {resample_id}: {str(e)}")
-                continue
+                    else:
+                        # Logistic regression using GLM for proper weighting
+                        y_resample, X_resample = patsy.dmatrices(formula, resample_data, return_type='dataframe')
+
+                        if weight is None:
+                            resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial())
+                            try:
+                                resample_results = resample_model.fit()
+                            except:
+                                resample_results = resample_model.fit_regularized(alpha=0.01)
+                        else:
+                            resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial(),
+                                                    freq_weights=resample_data[weight])
+                            try:
+                                resample_results = resample_model.fit()
+                            except:
+                                resample_results = resample_model.fit_regularized(alpha=0.01)
+
+                        # Collect logistic regression statistics
+                        bootstrap_df_resid.append(resample_results.df_resid)
+                        bootstrap_null_deviance.append(resample_results.llnull * -2)
+                        bootstrap_residual_deviance.append(resample_results.llf * -2)
+                        bootstrap_aic.append(resample_results.aic)
+
+                    bootstrap_estimates.append(resample_results.params)
+                    node_counts.append(len(resample_data))
+                except Exception as e:
+                    # Skip this bootstrap sample if there's an error
+                    print(f"Error in bootstrap sample {resample_id}: {str(e)}")
+                    continue
 
         # Convert to DataFrame for easier handling
         bootstrap_df = pd.DataFrame(bootstrap_estimates)
@@ -541,8 +556,15 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
         # Use ORIGINAL point estimates (not bootstrap mean)
         point_estimates = point_results.params
 
+        # Helper: mean ignoring both NaN and inf (degenerate resamples produce inf
+        # for f-statistic when SSR ≈ 0; np.nanmean alone wouldn't filter those).
+        def _finite_mean(values):
+            arr = np.asarray(values, dtype=float)
+            arr = arr[np.isfinite(arr)]
+            return float(np.mean(arr)) if arr.size > 0 else float('nan')
+
         # Calculate average degrees of freedom: n̄ - p
-        avg_df_resid = np.mean(bootstrap_df_resid)
+        avg_df_resid = _finite_mean(bootstrap_df_resid)
 
         # Calculate t-statistics or z-statistics: β̂ / se_B(β̂)
         t_z_values = point_estimates / bootstrap_se
@@ -572,18 +594,18 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
         # Calculate averaged model fit statistics
         if model_type == 'linear':
             # R̄² = mean(R²_r) across bootstrap samples
-            avg_r_squared = np.mean(bootstrap_r_squared)
-            avg_adj_r_squared = np.mean(bootstrap_adj_r_squared)
+            avg_r_squared = _finite_mean(bootstrap_r_squared)
+            avg_adj_r_squared = _finite_mean(bootstrap_adj_r_squared)
             r_squared = [avg_r_squared, avg_adj_r_squared]
 
             # F̄ = mean(F_r) across bootstrap samples
-            avg_f_stat = np.mean(bootstrap_f_stats)
+            avg_f_stat = _finite_mean(bootstrap_f_stats)
             # Use average df from bootstrap samples
             avg_df_model = point_results.df_model  # This stays constant
             f_statistic = [avg_f_stat, avg_df_model, avg_df_resid]
 
             # RSE = mean(RSE_r) across bootstrap samples
-            residual_std_error = np.mean(bootstrap_rse)
+            residual_std_error = _finite_mean(bootstrap_rse)
 
             logistic_info = None
         else:
@@ -593,11 +615,11 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
 
             # Calculate averaged logistic regression statistics
             # D̄₀ = mean(D₀_r) - average null deviance
-            avg_null_deviance = np.mean(bootstrap_null_deviance)
+            avg_null_deviance = _finite_mean(bootstrap_null_deviance)
             # D̄_res = mean(D_res_r) - average residual deviance
-            avg_residual_deviance = np.mean(bootstrap_residual_deviance)
+            avg_residual_deviance = _finite_mean(bootstrap_residual_deviance)
             # ĀIC = mean(AIC_r) - average AIC
-            avg_aic = np.mean(bootstrap_aic)
+            avg_aic = _finite_mean(bootstrap_aic)
 
             # df_null stays constant (it's based on model structure)
             df_null = point_results.df_model + point_results.df_resid
@@ -617,6 +639,7 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
             f_statistic=f_statistic,
             formula=formula,
             n_original=n_original,
+            n_analysis=int(point_results.nobs),
             is_weighted=(weight is not None),
             var_est_method=var_est,
             bootstrap_estimates=bootstrap_estimates,

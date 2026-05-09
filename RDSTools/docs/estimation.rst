@@ -61,6 +61,7 @@ Returns
         (3) n_Data: total number of observations in the input data
         (4) n_Analysis: number of observations used in the analysis (after NA removal when ``na_rm=True``)
         (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
 
     resample_summary
         Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes
@@ -212,7 +213,9 @@ Returns
         (1) SE method: variance estimation method
         (2) Weight: indicator of whether weighted analysis was used
         (3) n_Data: total number of observations in the input data
-        (4) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+        (4) n_Analysis: number of observations used in the analysis (after NA removal on the table variable(s))
+        (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
 
     resample_summary
         Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes
@@ -339,7 +342,9 @@ Returns
         (1) SE method: variance estimation method
         (2) Weight: indicator of whether weighted analysis was used
         (3) n_Data: total number of observations in the input data
-        (4) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+        (4) n_Analysis: number of observations used in the analysis (after NA removal across all formula terms)
+        (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
 
     resample_summary
         Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes

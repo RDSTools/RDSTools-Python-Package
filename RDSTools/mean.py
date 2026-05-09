@@ -143,6 +143,8 @@ class RDSResult(pd.DataFrame):
             lines.append("")
             lines.append("— Resample Summary —")
             lines.append(f"n_Iteration     {self._n_iterations}")
+            n_dropped = self._n_iterations - len(self._node_counts)
+            lines.append(f"n_Dropped       {n_dropped}")
             node_sd = round(float(np.std(self._node_counts)), 2) if self._node_counts else 'NA'
             lines.append("                Mean    SD")
             lines.append(f"                {self._mean_nodes:.1f}   {node_sd}")
@@ -362,6 +364,8 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
             (4) n_Analysis: number of observations used in the analysis
                 (after NA removal when ``na_rm=True``)
             (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+            (6) n_Dropped: number of bootstrap iterations skipped due to errors
+                (if SE method is not 'naive')
 
         resample_summary
             Descriptive summary of resamples if var_est is not 'naive': mean, SD,
@@ -532,40 +536,43 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
     node_counts = []
 
     for resample_id in merged_data['RESAMPLE.N'].unique():
-        group = merged_data[merged_data['RESAMPLE.N'] == resample_id]
+        try:
+            group = merged_data[merged_data['RESAMPLE.N'] == resample_id]
 
-        # Apply same NA handling per resample
-        gx_raw = group[x]
-        if is_categorical:
-            gx = pd.Categorical(gx_raw, categories=levels)
-            gx_series = pd.Series(gx, index=group.index)
-        else:
-            gx_series = pd.to_numeric(gx_raw, errors='coerce')
+            # Apply same NA handling per resample
+            gx_raw = group[x]
+            if is_categorical:
+                gx = pd.Categorical(gx_raw, categories=levels)
+                gx_series = pd.Series(gx, index=group.index)
+            else:
+                gx_series = pd.to_numeric(gx_raw, errors='coerce')
 
-        if weight is not None:
-            gw = pd.to_numeric(group[weight], errors='coerce')
-            valid = ~(gx_series.isna() | gw.isna())
-            gx_series = gx_series[valid]
-            gw = gw[valid]
-        else:
-            gw = None
-            valid = ~gx_series.isna()
-            gx_series = gx_series[valid]
+            if weight is not None:
+                gw = pd.to_numeric(group[weight], errors='coerce')
+                valid = ~(gx_series.isna() | gw.isna())
+                gx_series = gx_series[valid]
+                gw = gw[valid]
+            else:
+                gw = None
+                valid = ~gx_series.isna()
+                gx_series = gx_series[valid]
 
-        if len(gx_series) == 0:
-            continue
-
-        if is_categorical:
-            props, _ = _categorical_props_se(gx_series, levels, gw)
-            bootstrap_estimates.append(props)
-        else:
-            try:
-                m, _ = _numeric_mean_se(gx_series, gw)
-            except ValueError:
+            if len(gx_series) == 0:
                 continue
-            if not math.isnan(m):
+
+            if is_categorical:
+                props, _ = _categorical_props_se(gx_series, levels, gw)
+                bootstrap_estimates.append(props)
+            else:
+                m, _ = _numeric_mean_se(gx_series, gw)
+                if math.isnan(m):
+                    continue
                 bootstrap_estimates.append(m)
-        node_counts.append(len(gx_series))
+            node_counts.append(len(gx_series))
+        except Exception as e:
+            # Skip this bootstrap sample if there's an error
+            print(f"Error in bootstrap sample {resample_id}: {str(e)}")
+            continue
 
     # Point estimate on the original (NA-handled) data
     if not na_rm and has_na:

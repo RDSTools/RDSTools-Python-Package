@@ -8,7 +8,7 @@ class RDSTableResult:
     """Custom class that displays RDS table results in a formatted way"""
 
     def __init__(self, prop_table=None, se_table=None, results=None, formula=None,
-                 n_original=None, is_weighted=False, var_est_method='naive',
+                 n_original=None, n_analysis=None, is_weighted=False, var_est_method='naive',
                  bootstrap_tables=None, node_counts=None, n_iterations=None,
                  margins=3, cross_tab=None):
 
@@ -18,6 +18,7 @@ class RDSTableResult:
         self.results = results  # For one-way tables
         self.formula = formula
         self.n_original = n_original  # Always len(data)
+        self.n_analysis = n_analysis if n_analysis is not None else n_original
         self.is_weighted = is_weighted
         self.var_est_method = var_est_method
         self.bootstrap_tables = bootstrap_tables or []
@@ -111,7 +112,7 @@ class RDSTableResult:
 
         # Add total row - no SE for total
         lines.append("-" * 41)
-        lines.append(f"{'TOTAL':>15} {round(self.n_original):>8} {'100.0':>8}")
+        lines.append(f"{'TOTAL':>15} {round(self.n_analysis):>8} {'100.0':>8}")
 
         return lines
 
@@ -174,7 +175,7 @@ class RDSTableResult:
             total_parts.extend([f"{col_total_count}", col_total_pct, ""])
 
         # Grand total
-        total_parts.extend([f"{round(self.n_original)}", "100.0"])
+        total_parts.extend([f"{round(self.n_analysis)}", "100.0"])
 
         lines.append(self._format_total_row(total_parts))
         return lines
@@ -243,6 +244,7 @@ class RDSTableResult:
         lines = []
 
         lines.append(f"n_Data                  {round(self.n_original)}")
+        lines.append(f"n_Analysis              {round(self.n_analysis)}")
 
         weight_text = "Weighted" if self.is_weighted else "Not weighted"
         lines.append(f"Weight                  {weight_text}")
@@ -253,6 +255,8 @@ class RDSTableResult:
             lines.append("")
             lines.append("- Resample Summary -")
             lines.append(f"n_Iteration     {self.n_iterations}")
+            n_dropped = self.n_iterations - len(self.node_counts)
+            lines.append(f"n_Dropped       {n_dropped}")
             lines.append("n_Resample      Mean    SD")
 
             node_sd = round(np.std(self.node_counts), 2) if self.node_counts else 'NA'
@@ -354,7 +358,12 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
             (1) SE method: variance estimation method
             (2) Weight: indicator of whether weighted analysis was used
             (3) n_Data: total number of observations in the input data
-            (4) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+            (4) n_Analysis: number of observations used in the analysis
+                (after NA removal on the table variable(s))
+            (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+            (6) n_Dropped: number of bootstrap iterations skipped due to errors
+                (if SE method is not 'naive')
+
 
         resample_summary
             Descriptive summary of resamples if var_est is not 'naive': mean, SD,
@@ -486,15 +495,15 @@ def compute_naive_one_way(variable, data, weight, x):
     Counts and proportions are always from unweighted data.
     Weights only affect SE calculation."""
 
-    # Calculate proportions from UNWEIGHTED data
+    # Calculate proportions from UNWEIGHTED data (excluding NAs)
     counts = data[variable].value_counts()
-    n = len(data)
-    proportions = counts / n
+    n_analysis = data[variable].dropna().shape[0]
+    proportions = counts / n_analysis
 
     # Calculate SEs based on weight
     if weight is None:
         # Unweighted SE
-        se = np.sqrt(proportions * (1 - proportions) / n)
+        se = np.sqrt(proportions * (1 - proportions) / n_analysis)
     else:
         # Weighted SE calculation
         se = pd.Series(index=proportions.index)
@@ -516,7 +525,8 @@ def compute_naive_one_way(variable, data, weight, x):
     return RDSTableResult(
         results=results_df,
         formula=x,
-        n_original=n,
+        n_original=len(data),
+        n_analysis=n_analysis,
         is_weighted=(weight is not None),
         var_est_method='naive',
     )
@@ -528,10 +538,10 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
     Counts and proportions are always from unweighted data.
     Weights only affect SE calculation."""
 
-    # STEP 1: Calculate proportions from UNWEIGHTED original data
+    # STEP 1: Calculate proportions from UNWEIGHTED original data (excluding NAs)
     original_counts = data[variable].value_counts()
-    proportions = original_counts / len(data)
-    n_original = len(data)
+    n_analysis = data[variable].dropna().shape[0]
+    proportions = original_counts / n_analysis
 
     # STEP 2: Generate bootstrap samples
     if n_cores is not None:
@@ -563,18 +573,23 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
     node_counts = []
 
     for i in range(1, resample_n + 1):
-        sample = merged[merged['RESAMPLE.N'] == i]
-        node_counts.append(len(sample))
+        try:
+            sample = merged[merged['RESAMPLE.N'] == i]
 
-        # Always use UNWEIGHTED proportions for bootstrap
-        if len(sample) > 0:
-            counts = sample[variable].value_counts()
-            props = counts / len(sample)
-        else:
-            props = pd.Series()
+            # Always use UNWEIGHTED proportions for bootstrap
+            if len(sample) > 0:
+                counts = sample[variable].value_counts()
+                props = counts / len(sample)
+            else:
+                props = pd.Series()
 
-        props = props.reindex(proportions.index, fill_value=0)
-        bootstrap_props.append(props)
+            props = props.reindex(proportions.index, fill_value=0)
+            bootstrap_props.append(props)
+            node_counts.append(len(sample))
+        except Exception as e:
+            # Skip this bootstrap sample if there's an error
+            print(f"Error in bootstrap sample {i}: {str(e)}")
+            continue
 
     # STEP 4: Calculate SEs from bootstrap distribution
     se = pd.Series(index=proportions.index)
@@ -595,7 +610,8 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
     result = RDSTableResult(
         results=results_df,
         formula=x,
-        n_original=n_original,
+        n_original=len(data),
+        n_analysis=n_analysis,
         is_weighted=(weight is not None),
         var_est_method=var_est,
         bootstrap_tables=bootstrap_props,
@@ -629,8 +645,8 @@ def compute_naive_two_way(var1, var2, data, weight, margins, x):
     elif margins == 2:  # Column proportions
         prop_table = cross_tab.div(cross_tab.sum(axis=0), axis=1)
 
-    # Calculate SEs
-    n = len(data)
+    # Calculate SEs (n excludes rows where either var1 or var2 is NA)
+    n = data[[var1, var2]].dropna().shape[0]
     se_table = pd.DataFrame(0.0, index=prop_table.index, columns=prop_table.columns)
 
     if weight is None:
@@ -686,7 +702,8 @@ def compute_naive_two_way(var1, var2, data, weight, margins, x):
         prop_table=prop_table,
         se_table=se_table,
         formula=x,
-        n_original=n,
+        n_original=len(data),
+        n_analysis=n,
         is_weighted=(weight is not None),
         var_est_method='naive',
         margins=margins,
@@ -700,9 +717,9 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
     Counts and proportions are always from unweighted data.
     Weights only affect SE calculation."""
 
-    # STEP 1: Calculate from UNWEIGHTED original data
+    # STEP 1: Calculate from UNWEIGHTED original data (excluding NAs)
     original_cross_tab = pd.crosstab(data[var1], data[var2])
-    n_original = len(data)
+    n_analysis = data[[var1, var2]].dropna().shape[0]
 
     # Calculate proportions from UNWEIGHTED data
     if margins == 3:
@@ -742,29 +759,34 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
     node_counts = []
 
     for i in range(1, resample_n + 1):
-        sample = merged[merged['RESAMPLE.N'] == i]
-        node_counts.append(len(sample))
+        try:
+            sample = merged[merged['RESAMPLE.N'] == i]
 
-        if len(sample) == 0:
-            sample_props = pd.DataFrame(0.0, index=prop_table.index, columns=prop_table.columns)
-        else:
-            # Always use UNWEIGHTED cross-tab
-            sample_tab = pd.crosstab(sample[var1], sample[var2])
-            sample_tab = sample_tab.reindex(index=original_cross_tab.index, columns=original_cross_tab.columns,
-                                            fill_value=0)
+            if len(sample) == 0:
+                sample_props = pd.DataFrame(0.0, index=prop_table.index, columns=prop_table.columns)
+            else:
+                # Always use UNWEIGHTED cross-tab
+                sample_tab = pd.crosstab(sample[var1], sample[var2])
+                sample_tab = sample_tab.reindex(index=original_cross_tab.index, columns=original_cross_tab.columns,
+                                                fill_value=0)
 
-            # Calculate proportions using same margins
-            if margins == 3:
-                sample_props = sample_tab / sample_tab.sum().sum() if sample_tab.sum().sum() > 0 else pd.DataFrame(0.0,
-                                                                                                                   index=prop_table.index,
-                                                                                                                   columns=prop_table.columns)
-            elif margins == 1:
-                sample_props = sample_tab.div(sample_tab.sum(axis=1), axis=0).fillna(0)
-            elif margins == 2:
-                sample_props = sample_tab.div(sample_tab.sum(axis=0), axis=1).fillna(0)
+                # Calculate proportions using same margins
+                if margins == 3:
+                    sample_props = sample_tab / sample_tab.sum().sum() if sample_tab.sum().sum() > 0 else pd.DataFrame(0.0,
+                                                                                                                       index=prop_table.index,
+                                                                                                                       columns=prop_table.columns)
+                elif margins == 1:
+                    sample_props = sample_tab.div(sample_tab.sum(axis=1), axis=0).fillna(0)
+                elif margins == 2:
+                    sample_props = sample_tab.div(sample_tab.sum(axis=0), axis=1).fillna(0)
 
-        sample_props = sample_props.reindex(index=prop_table.index, columns=prop_table.columns, fill_value=0)
-        bootstrap_tables.append(sample_props)
+            sample_props = sample_props.reindex(index=prop_table.index, columns=prop_table.columns, fill_value=0)
+            bootstrap_tables.append(sample_props)
+            node_counts.append(len(sample))
+        except Exception as e:
+            # Skip this bootstrap sample if there's an error
+            print(f"Error in bootstrap sample {i}: {str(e)}")
+            continue
 
     # STEP 4: Calculate SEs from bootstrap distribution
     se_table = pd.DataFrame(0.0, index=prop_table.index, columns=prop_table.columns)
@@ -781,7 +803,8 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
         prop_table=prop_table,
         se_table=se_table,
         formula=x,
-        n_original=n_original,
+        n_original=len(data),
+        n_analysis=n_analysis,
         is_weighted=(weight is not None),
         var_est_method=var_est,
         bootstrap_tables=bootstrap_tables,
