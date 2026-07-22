@@ -320,9 +320,8 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
         analysis.
     var_est : str, optional
         Variance estimation method. One of ``'naive'`` (delta method) or
-        the bootstrap types ``'chain1'``, ``'chain2'``, ``'tree_uni1'``,
-        ``'tree_uni2'``, ``'tree_bi1'``, ``'tree_bi2'``. When ``None``,
-        the naive method is used.
+        the bootstrap types ``'chain'``, ``'tree_uni'``, ``'tree_bi'``.
+        When ``None``, the naive method is used.
     resample_n : int, optional
         Number of resample iterations. Required only for bootstrap
         methods; defaults to 300 when a bootstrap method is specified
@@ -396,46 +395,28 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
     For categorical variables the reported "Mean" for each level is the
     estimated proportion of observations in that level.
 
-    In all bootstrap methods, versions 1 and 2 differ as version 1 sets
-    the number of seeds in a given resample to be consistent with the
-    number of seeds in the original sample (s), while version 2 sets
-    the sample size of a given resample (n_r) to be at least equal to
-    or greater than the original sample (n_s).
+    The three resampling methods each keep the number of seeds in a
+    given resample consistent with the original sample (s).
 
-    'chain1' selects s seeds using SRSWR from all seeds in the original
+    'chain' selects s seeds using SRSWR from all seeds in the original
     sample and then all nodes in the chains created by each of the
-    resampled seeds are retained. With 'chain2', 1 seed is sampled
-    using SRSWR from all seeds in the original sample, and all nodes
-    from the chain created by this seed are retained. It then compares
-    n_r against n_s, and, if n_r < n_s, continues the resampling
-    process by drawing 1 seed and its chains one by one until
-    n_r >= n_s.
+    resampled seeds are retained.
 
-    In the 'tree_uni1' method, s seeds are selected using Simple Random
+    In the 'tree_uni' method, s seeds are selected using Simple Random
     Sampling with Replacement (SRSWR) from all seeds. For each selected
     seed, this method (A) checks its recruit counts, (B) selects SRSWR
     of the recruits counts from all recruits identified in (A), and
     (C) for each sampled recruit, this method repeats Steps A and B.
     (D) Steps A, B, and C continue until reaching the last wave of
-    each chain. In 'tree_uni2', instead of selecting s seeds, it
-    selects one seed, performs Steps B and C for the selected seed.
-    It compares the size of the resample (n_r) and the original sample
-    (n_s), and, if n_r < n_s, it continues the resampling process by
-    drawing 1 seed, performs Steps B and C and checks n_r against n_s.
-    If n_r < n_s, the process continues until the sample size of a
-    given resample (n_r) is at least equal to the original sample size
-    (n_s), i.e., n_r >= n_s.
+    each chain.
 
-    'tree_bi1' selects s nodes from the recruitment chains using SRSWR.
+    'tree_bi' selects s nodes from the recruitment chains using SRSWR.
     For each selected node, it (A) checks its connected nodes (i.e.,
     both recruiters and recruits) and their count, (B) from all
     connected nodes identified in (A), performs SRSWR of the same node
     count, and (C) for each selected node, performs steps A and B, but
     does not resample already resampled nodes. (D) Steps A, B, and C
-    are repeated until the end of the chain. In 'tree_bi2', instead of
-    s nodes, it selects 1 node using SRSWR from anywhere in all
-    recruitment chains and repeats steps (B), (C), and (D) until
-    n_r >= n_s.
+    are repeated until the end of the chain.
 
     References
     ----------
@@ -453,9 +434,7 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
         if not isinstance(n_cores, int) or n_cores < 1:
             raise ValueError("n_cores must be a positive integer")
 
-    resample_methods = ['chain1', 'chain2',
-                        'tree_uni1', 'tree_uni2',
-                        'tree_bi1', 'tree_bi2']
+    resample_methods = ['chain', 'tree_uni', 'tree_bi']
 
     if resample_n is None and var_est in resample_methods:
         resample_n = 300

@@ -5,6 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 import multiprocessing as mp
 import pickle
 
+
 # Helper functions that need to be at module level for ProcessPoolExecutor
 def match_with_duplicates(sampled_ids, source_df, id_column):
     """Replicate R's match function behavior - preserves duplicates"""
@@ -15,30 +16,32 @@ def match_with_duplicates(sampled_ids, source_df, id_column):
             result_list.append(matches.iloc[[0]])
     return pd.concat(result_list, ignore_index=True) if result_list else pd.DataFrame()
 
+
 def build_lookup_structures(data_boot):
     """Build optimized lookup dictionaries - must be at module level"""
     recruiter_to_recruit_rows = {}
     seed_to_chain_rows = {}
-    
+
     for _, row in data_boot.iterrows():
         row_dict = row.to_dict()
         respondent_id = row['respondent_id']
         recruiter_id = row['recruiter_id']
         seed_id = row['seed_id']
-        
+
         # Build recruiter->recruit_rows mapping for fast wave processing
         if pd.notna(recruiter_id):
             if recruiter_id not in recruiter_to_recruit_rows:
                 recruiter_to_recruit_rows[recruiter_id] = []
             recruiter_to_recruit_rows[recruiter_id].append(row_dict)
-        
+
         # Build seed->chain_rows mapping for fast chain processing
         if pd.notna(seed_id):
             if seed_id not in seed_to_chain_rows:
                 seed_to_chain_rows[seed_id] = []
             seed_to_chain_rows[seed_id].append(row_dict)
-    
+
     return recruiter_to_recruit_rows, seed_to_chain_rows
+
 
 def process_chain1_resample_optimized(args):
     """Optimized chain1 processing with dictionary lookups"""
@@ -46,7 +49,7 @@ def process_chain1_resample_optimized(args):
 
     # Build lookup structures
     _, seed_to_chain_rows = build_lookup_structures(data_boot)
-    
+
     empty_list = []
     for sid in seed_ids:
         # OPTIMIZED: O(1) dictionary lookup for chain data
@@ -54,10 +57,11 @@ def process_chain1_resample_optimized(args):
         if chain_rows:
             chain_df = pd.DataFrame(chain_rows)
             empty_list.append(chain_df)
-    
+
     result = pd.concat(empty_list, ignore_index=True) if empty_list else pd.DataFrame()
     result['RESAMPLE.N'] = resample_idx + 1
     return result
+
 
 def process_tree_uni1_resample_optimized(args):
     """Optimized tree_uni1 processing with dictionary lookups"""
@@ -65,9 +69,9 @@ def process_tree_uni1_resample_optimized(args):
 
     # Build lookup structures once per resample
     recruiter_to_recruit_rows, _ = build_lookup_structures(data_boot)
-    
+
     seed_ids = np.random.choice(all_seeds, size=len(all_seeds), replace=True)
-    
+
     # Get first wave recruits - FULLY OPTIMIZED
     results = []
     for seed_id in seed_ids:
@@ -121,13 +125,14 @@ def process_tree_uni1_resample_optimized(args):
     result['RESAMPLE.N'] = resample_idx + 1
     return result
 
+
 def process_tree_bi1_resample_optimized(args):
     """Optimized bidirectional tree processing"""
     data_boot, resample_idx = args
 
     # Build lookup structures
     recruiter_to_recruit_rows, _ = build_lookup_structures(data_boot)
-    
+
     valid_ids = data_boot['respondent_id'].dropna().values
     if len(valid_ids) == 0:
         raise ValueError("No valid respondent IDs found")
@@ -184,10 +189,11 @@ def process_tree_bi1_resample_optimized(args):
     result['RESAMPLE.N'] = resample_idx + 1
     return result
 
+
 def single_resample_wrapper_optimized(args):
     """Wrapper for single resample using optimized bootstrap - now standalone"""
     data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_idx = args
-    
+
     # Create working DataFrame with standardized column names for internal use
     data_boot = pd.DataFrame({
         'respondent_id': data[respondent_id_col],
@@ -226,7 +232,7 @@ def single_resample_wrapper_optimized(args):
 
         while len(data_df) < len(data_boot):
             selected_seed = np.random.choice(seeds_df['respondent_id'].values, size=1)[0]
-            
+
             # OPTIMIZED: O(1) dictionary lookup for chain data
             chain_rows = seed_to_chain_rows.get(selected_seed, [])
             if chain_rows:
@@ -317,11 +323,12 @@ def single_resample_wrapper_optimized(args):
                 full_recruitment_data = pd.DataFrame()
 
             # Continue with subsequent waves - OPTIMIZED
-            current_wave_ids = full_recruitment_data['respondent_id'].tolist() if not full_recruitment_data.empty else []
+            current_wave_ids = full_recruitment_data[
+                'respondent_id'].tolist() if not full_recruitment_data.empty else []
 
             while current_wave_ids:
                 recruits_df_list = []
-                
+
                 for current_id in current_wave_ids:
                     # OPTIMIZED: O(1) dictionary lookup for recruit data
                     recruit_rows = recruiter_to_recruit_rows.get(current_id, [])
@@ -489,7 +496,7 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
     recruiter_id_col : str
         Name of the column containing recruiter IDs - A variable indicating recruiter ID
     type : str
-        One of the six types of bootstrap methods: (1) 'chain1', (2) 'chain2', (3) 'tree_uni1', (4) 'tree_uni2', (5) 'tree_bi1', (6) 'tree_bi2'.
+        One of the bootstrap methods: 'chain', 'tree_uni', 'tree_bi'.
     resample_n : int
         Specifies the number of resamples.
     n_cores : int, optional
@@ -504,13 +511,13 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
 
     Notes
     -----
-    In all bootstrap methods, versions 1 and 2 differ as version 1 sets the number of seeds in a given resample to be consistent with the number of seeds in the original sample ( s ), while version 2 sets the sample size of a given resample ( n_r ) to be at least equal to or greater than the original sample ( n_s ).
+    The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample ( s ).
 
-    ‘chain1’ selects ( s ) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained. With ‘chain2’, 1 seed is sampled using SRSWR from all seeds in the original sample, and all nodes from the chain created by this seed are retained. It then compares ( n_r ) against ( n_s ), and, if ( n_r < n_s ), continues the resampling process by drawing 1 seed and its chains one by one until ( n_r ≥ n_s ).
+    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
 
-    In the ‘tree_uni1’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain. In ‘tree_uni2’, instead of selecting ( s ) seeds, it selects one seed, performs Steps B and C for the selected seed. It compares the size of the resample ( n_r ) and the original sample ( n_s ), and, if ( n_r < n_s ), it continues the resampling process by drawing 1 seed, performs Steps B and C and checks ( n_r ) against ( n_s ). If ( n_r < n_s ), the process continues until the sample size of a given resample ( n_r ) is at least equal to the original sample size ( n_s ), i.e., ( n_r ≥ n_s ).
+    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-    ‘tree_bi1’ selects ( s ) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain. In ‘tree_bi2’, instead of ( s ) nodes, it selects 1 node using SRSWR from anywhere in all recruitment chains and repeats steps (B),(C), and (D) until ( n_r ≥ n_s ).
+    ‘tree_bi’ selects ( s ) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
 
     Examples
     --------
@@ -532,12 +539,11 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
                                       seed_id_col = 'S_ID',
                                       seed_col = 'SEED',
                                       recruiter_id_col = 'R_ID',
-                                      type = 'chain1',
+                                      type = 'chain',
                                       resample_n = 100,
                                       n_cores = 4)
     """
 
-    
     # Validate that all required columns exist
     required_cols = [respondent_id_col, seed_id_col, seed_col, recruiter_id_col]
     missing_cols = [col for col in required_cols if col not in data.columns]
@@ -559,47 +565,53 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
 
     results_bootstrap_RDS = []
 
+    # Public method names carry no numeric suffix; map them to the
+    # version-1 implementations. The '...2' variants remain implemented
+    # below but are no longer exposed through the public API.
+    _METHOD_ALIASES = {'chain': 'chain1', 'tree_uni': 'tree_uni1', 'tree_bi': 'tree_bi1'}
+    type = _METHOD_ALIASES.get(type, type)
+
     if type == 'chain1':
         # Parallel + optimized chain1 processing
         tasks = []
         for i in range(resample_n):
             seed_ids = np.random.choice(all_seeds, size=len(all_seeds), replace=True)
             tasks.append((data_boot, seed_ids, i))
-        
+
         with ProcessPoolExecutor(max_workers=n_cores) as executor:
             results_bootstrap_RDS = list(executor.map(process_chain1_resample_optimized, tasks))
 
     elif type == 'chain2':
         # Use optimized sequential version with resample-level parallelization
         print("Using optimized resample-level parallelization for resample_chain2")
-        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col, 
-                                                  recruiter_id_col, type, resample_n, n_cores)
+        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col,
+                                                   recruiter_id_col, type, resample_n, n_cores)
 
     elif type == 'tree_uni1':
         # Parallel + optimized tree_uni1 processing
         tasks = [(data_boot, all_seeds, i) for i in range(resample_n)]
-        
+
         with ProcessPoolExecutor(max_workers=n_cores) as executor:
             results_bootstrap_RDS = list(executor.map(process_tree_uni1_resample_optimized, tasks))
 
     elif type == 'tree_uni2':
         # Use optimized sequential version with resample-level parallelization
         print("Using optimized resample-level parallelization for resample_tree_uni2")
-        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col, 
-                                                  recruiter_id_col, type, resample_n, n_cores)
+        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col,
+                                                   recruiter_id_col, type, resample_n, n_cores)
 
     elif type == 'tree_bi1':
         # Parallel + optimized bidirectional tree processing
         tasks = [(data_boot, i) for i in range(resample_n)]
-        
+
         with ProcessPoolExecutor(max_workers=n_cores) as executor:
             results_bootstrap_RDS = list(executor.map(process_tree_bi1_resample_optimized, tasks))
 
     elif type == 'tree_bi2':
         # Use optimized sequential version with resample-level parallelization
         print("Using optimized resample-level parallelization for resample_tree_bi2")
-        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col, 
-                                                  recruiter_id_col, type, resample_n, n_cores)
+        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col,
+                                                   recruiter_id_col, type, resample_n, n_cores)
 
     else:
         raise ValueError("Specify one of six bootstrap types")
@@ -618,23 +630,25 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
     else:
         return pd.DataFrame(columns=['ID', 'RESAMPLE.N'])
 
-def RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_n, n_cores=None):
+
+def RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type,
+                                        resample_n, n_cores=None):
     """
     Optimized parallel processing across resamples using the dictionary-optimized bootstrap.
     """
     if n_cores is None:
         n_cores = mp.cpu_count()
-    
+
     # Prepare arguments for parallel processing
-    tasks = [(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, i) 
+    tasks = [(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, i)
              for i in range(resample_n)]
-    
+
     with ProcessPoolExecutor(max_workers=n_cores) as executor:
         results = list(executor.map(single_resample_wrapper_optimized, tasks))
-    
+
     # Combine results
     final_results = [df for df in results if not df.empty]
-    
+
     if final_results:
         # Extract only RESPONDENT_ID and RESAMPLE.N
         final_dfs = []
@@ -662,7 +676,7 @@ results = RDSBootOptimizedParallel(
     seed_id_col='S_ID',
     seed_col='SEED', 
     recruiter_id_col='R_ID',
-    type='tree_uni1',  # Gets both optimizations
+    type='tree_uni',  # Gets both optimizations
     resample_n=1000,
     n_cores=8
 )

@@ -12,7 +12,7 @@ Usage
     result = RDSmean(
         x='income',
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=2000,
         n_cores=8  # Use 8 cores for parallel processing
     )
@@ -21,7 +21,7 @@ Parallel processing is available for all bootstrap-based statistical functions:
 
 - RDSmean() with bootstrap variance estimation
 - RDStable() with bootstrap variance estimation
-- RDSlm() with bootstrap variance estimation
+- RDSlm() / RDSglm() with bootstrap variance estimation
 
 Performance Comparison
 ----------------------
@@ -62,7 +62,7 @@ All estimation functions support the n_cores parameter:
     mean_result = RDSmean(
         x='age',
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )
@@ -72,7 +72,7 @@ All estimation functions support the n_cores parameter:
         x="Sex",
         y="Race",
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )
@@ -81,7 +81,7 @@ All estimation functions support the n_cores parameter:
     regression_result = RDSlm(
         data=rds_data,
         formula="Age ~ Sex",
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )

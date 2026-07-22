@@ -11,7 +11,7 @@ setup(
     description="Python tools for Respondent-Driven Sampling (RDS) analysis",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/yourusername/rds-tools",
+    url="https://github.com/RDSTools/RDSTools-Python-Package",
     py_modules=[
         "data_processing",
         "bootstrap",
@@ -50,9 +50,6 @@ setup(
             "pytest-cov",
             "black",
             "flake8",
-        ],
-        "viz": [
-            "pygraphviz>=1.7",           # Optional for Tree layout
         ],
     },
 )

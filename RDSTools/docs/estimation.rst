@@ -1,7 +1,7 @@
 Estimation
 ==========
 
-RDS Tools package has 3 estimation functions: (1) RDSmean, (2) RDStable, (3) RDSlm. Users can control the use of weights, selection of variance estimation, as well as the number of resamples if one of the variance estimation resampling approaches is used. Note, before using the estimation functions, please make sure that you preprocess data with RDSdata function.
+RDS Tools package has 4 estimation functions: (1) RDSmean, (2) RDStable, (3) RDSlm, (4) RDSglm. Users can control the use of weights, selection of variance estimation, as well as the number of resamples if one of the variance estimation resampling approaches is used. Note, before using the estimation functions, please make sure that you preprocess data with RDSdata function.
 
 RDSmean - Descriptive Statistics
 =================================
@@ -28,7 +28,7 @@ Arguments
     str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
 
 **var_est**
-    str, optional. One of the six bootstrap types or the delta (naive) method. By default the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods like 'chain1', 'chain2', 'tree_uni1', 'tree_uni2', 'tree_bi1', 'tree_bi2'. Default is None (naive).
+    str, optional. One of the bootstrap methods or the delta (naive) method. By default the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
 
 **resample_n**
     int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
@@ -118,7 +118,7 @@ Examples
         x='Age',
         data=rds_data,
         weight='WEIGHT',
-        var_est='chain1',
+        var_est='chain',
         resample_n=1000
     )
 
@@ -128,7 +128,7 @@ Examples
         x='Race',
         data=rds_data,
         weight='WEIGHT',
-        var_est='chain1',
+        var_est='chain',
         resample_n=300
     )
 
@@ -136,7 +136,7 @@ Examples
     result = RDSmean(
         x='Age',
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )
@@ -145,7 +145,7 @@ Examples
     result, bootstrap_estimates, node_counts = RDSmean(
         x='Age',
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         return_bootstrap_means=True,
         return_node_counts=True
@@ -179,7 +179,7 @@ Arguments
     str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to NULL, the function performs an unweighted analysis. Default is None.
 
 **var_est**
-    str, optional. One of the six bootstrap types or the delta (naive) method. By default the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods like 'chain1', 'chain2', 'tree_uni1', 'tree_uni2', 'tree_bi1', 'tree_bi2'. Default is None (naive).
+    str, optional. One of the bootstrap methods or the delta (naive) method. By default the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
 
 **resample_n**
     int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
@@ -258,7 +258,7 @@ Examples
         x="Sex",
         y="Race",
         data=rds_data,
-        var_est='chain1',
+        var_est='chain',
         resample_n=100
     )
 
@@ -267,7 +267,7 @@ Examples
         x="Sex",
         y="Race",
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         margins=1,  # row proportions
         n_cores=4
@@ -277,16 +277,16 @@ Examples
     result, bootstrap_tables, node_counts = RDStable(
         x="Sex",
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         return_bootstrap_tables=True,
         return_node_counts=True
     )
 
-RDSlm - Linear and Logistic Regression
-=======================================
+RDSlm - Linear Regression
+=========================
 
-Linear and Logistic Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the lm function in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'.
+Linear Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the lm function in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The dependent variable must be numeric; for a binary outcome use RDSglm.
 
 Usage
 -----
@@ -302,13 +302,13 @@ Arguments
     pandas.DataFrame. The output DataFrame from RDSdata.
 
 **formula**
-    str. Description of the model with dependent and independent variables. (e.g., "y ~ x1 + x2"). Note that the function performs linear regression when the dependent variable is numeric and logistic regression with binomial link function when the dependent variable is either character or factor.
+    str. Description of the model with dependent and independent variables. (e.g., "y ~ x1 + x2"). The dependent variable must be numeric (continuous). If a binary/character/factor response is supplied, RDSlm raises an error directing you to RDSglm.
 
 **weight**
     str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to NULL, the function performs an unweighted analysis. Default is None.
 
 **var_est**
-    str, optional. One of the six bootstrap types or the delta (naive) method. By default, the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods like 'chain1', 'chain2', 'tree_uni1', 'tree_uni2', 'tree_bi1', 'tree_bi2'. Default is None (naive).
+    str, optional. One of the bootstrap methods or the delta (naive) method. By default, the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
 
 **resample_n**
     int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
@@ -332,10 +332,10 @@ Returns
         Formula; Variable(s) used for the estimation
 
     coefficients
-        DataFrame; Point estimates, standard errors, t-values (or z-values for logistic), and p-values for each coefficient
+        DataFrame; Point estimates, standard errors, t-values, and p-values for each coefficient
 
     model_fit
-        Model fit statistics; For linear regression: R-squared, Adjusted R-squared, F-statistic, and residual standard error. For logistic regression: null deviance, residual deviance, and AIC
+        Model fit statistics: R-squared, Adjusted R-squared, F-statistic, and residual standard error
 
     additional_info
         Information about the estimation:
@@ -366,13 +366,13 @@ Returns
 
 Notes
 -----
-In all bootstrap methods, versions 1 and 2 differ as version 1 sets the number of seeds in a given resample to be consistent with the number of seeds in the original sample (:math:`s`), while version 2 sets the sample size of a given resample (:math:`n_r`) to be at least equal to or greater than the original sample (:math:`n_s`).
+The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
 
-'chain1' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained. With 'chain2', 1 seed is sampled using SRSWR from all seeds in the original sample, and all nodes from the chain created by this seed are retained. It then compares :math:`n_r` against :math:`n_s`, and, if :math:`n_r < n_s`, continues the resampling process by drawing 1 seed and its chains one by one until :math:`n_r \geq n_s`.
+'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
 
-In the 'tree_uni1' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain. In 'tree_uni2', instead of selecting :math:`s` seeds, it selects one seed, performs Steps B and C for the selected seed. It compares the size of the resample (:math:`n_r`) and the original sample (:math:`n_s`), and, if :math:`n_r < n_s`, it continues the resampling process by drawing 1 seed, performs Steps B and C and checks :math:`n_r` against :math:`n_s`. If :math:`n_r < n_s`, the process continues until the sample size of a given resample (:math:`n_r`) is at least equal to the original sample size (:math:`n_s`), i.e., :math:`n_r \geq n_s`.
+In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-'tree_bi1' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain. In 'tree_bi2', instead of :math:`s` nodes, it selects 1 node using SRSWR from anywhere in all recruitment chains and repeats steps (B),(C), and (D) until :math:`n_r \geq n_s`.
+'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
 
 Examples
 --------
@@ -386,25 +386,15 @@ Examples
         data=rds_data,
         formula="Age ~ C(Sex)",
         weight='WEIGHT',
-        var_est='chain1',
+        var_est='chain',
         resample_n=1000
-    )
-
-    # Logistic regression (categorical dependent variable)
-    # Make sure to convert to binary (0,1) if doesn't work.
-    result = RDSlm(
-        data=rds_data,
-        formula="Employed ~ Age + C(Sex)",
-        weight='WEIGHT',
-        var_est='chain1',
-        resample_n=100
     )
 
     # Parallel regression with multiple predictors
     result = RDSlm(
         data=rds_data,
         formula="Income ~ Age + C(Education) + C(Race)",
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )
@@ -413,9 +403,122 @@ Examples
     result, bootstrap_estimates, node_counts = RDSlm(
         data=rds_data,
         formula="Age ~ C(Sex)",
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         return_bootstrap_estimates=True,
         return_node_counts=True
+    )
+
+
+RDSglm - Logistic Regression
+============================
+
+Logistic Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the glm function (family = binomial) in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The dependent variable must be binary; for a numeric (continuous) outcome use RDSlm.
+
+Usage
+-----
+
+.. code-block:: python
+
+    RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False)
+
+Arguments
+---------
+
+**data**
+    pandas.DataFrame. The output DataFrame from RDSdata.
+
+**formula**
+    str. Description of the model with dependent and independent variables. (e.g., "y ~ x1 + x2"). The dependent variable must be binary (character, factor, or a variable with exactly two distinct non-null levels). If a numeric/continuous response is supplied, RDSglm raises an error directing you to RDSlm.
+
+**weight**
+    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to NULL, the function performs an unweighted analysis. Default is None.
+
+**var_est**
+    str, optional. One of the bootstrap methods or the delta (naive) method. By default, the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
+
+**resample_n**
+    int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
+
+**n_cores**
+    int, optional. Number of CPU cores to use for parallel bootstrap processing. If specified, uses optimized parallel bootstrap. If None, uses standard sequential bootstrap. Default is None.
+
+**return_bootstrap_estimates**
+    bool, optional. If True, return bootstrap coefficient estimates along with main results (only for bootstrap methods). Default is False.
+
+**return_node_counts**
+    bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
+
+Outcome coding
+--------------
+
+A two-level response is recoded to an explicit 0/1 column before fitting, using a single predictable convention: the alphabetically-first level becomes 0 (baseline / reference) and the second becomes 1 (success). The model therefore estimates the log-odds of the success level relative to the baseline, and the output states the direction explicitly (e.g., ``Coefficients: log-odds of M vs. reference F``). A response already supplied as numeric 0/1 is left as coded (success = 1, baseline = 0).
+
+Returns
+-------
+
+**RDSRegressionResult or tuple**
+    An RDSRegressionResult object containing the following elements:
+
+    formula
+        Formula; Variable(s) used for the estimation
+
+    coefficients
+        DataFrame; Point estimates, standard errors, z-values, and p-values for each coefficient (on the log-odds scale)
+
+    model_fit
+        Model fit statistics: null deviance, residual deviance, and AIC. The output also states which outcome level is modeled as the success (1) relative to the baseline (0).
+
+    additional_info
+        Information about the estimation:
+        (1) SE method: variance estimation method
+        (2) Weight: indicator of whether weighted analysis was used
+        (3) n_Data: total number of observations in the input data
+        (4) n_Analysis: number of observations used in the analysis (after NA removal across all formula terms)
+        (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
+
+    resample_summary
+        Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes
+
+    resample_estimates
+        Coefficient estimates for each resampling iteration if var_est is not 'naive'
+
+    When return_bootstrap_estimates=False and return_node_counts=False (default):
+        Returns RDSRegressionResult object only
+
+    When return_bootstrap_estimates=True and return_node_counts=False:
+        Returns (RDSRegressionResult, bootstrap_estimates_list)
+
+    When return_bootstrap_estimates=False and return_node_counts=True:
+        Returns (RDSRegressionResult, node_counts_list)
+
+    When return_bootstrap_estimates=True and return_node_counts=True:
+        Returns (RDSRegressionResult, bootstrap_estimates_list, node_counts_list)
+
+Notes
+-----
+The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
+
+'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+
+In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+
+'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+
+Examples
+--------
+
+.. code-block:: python
+
+    from RDSTools import RDSglm
+
+    # Logistic regression (binary dependent variable)
+    result = RDSglm(
+        data=rds_data,
+        formula="Employed ~ Age + C(Sex)",
+        weight='WEIGHT',
+        var_est='chain',
+        resample_n=100
     )
 

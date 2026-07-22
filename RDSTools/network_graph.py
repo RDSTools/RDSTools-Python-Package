@@ -13,6 +13,79 @@ import warnings
 
 
 # ============================================================================
+# Layout Helpers
+# ============================================================================
+
+def hierarchical_layout(G, roots):
+    """
+    Compute a simple top-down hierarchical (tree) layout using only
+    NetworkX/BFS -- no Graphviz/pygraphviz dependency required.
+
+    Nodes are leveled by BFS distance from the given root(s) and spread
+    horizontally within each level. Separate components (e.g. multiple
+    seeds) are placed side by side.
+
+    Parameters
+    ----------
+    G : nx.DiGraph
+        The directed graph to lay out.
+    roots : list
+        List of root node IDs to start the BFS from.
+
+    Returns
+    -------
+    dict
+        Mapping of node id -> (x, y) position, compatible with nx.draw.
+    """
+    pos = {}
+    visited_global = set()
+    x_offset = 0.0
+
+    for root in roots:
+        if root in visited_global or root not in G:
+            continue
+
+        # BFS over the underlying undirected structure so both
+        # ancestors and descendants of the root are captured.
+        levels = {root: 0}
+        queue = [root]
+        component_nodes = {root}
+        while queue:
+            node = queue.pop(0)
+            neighbors = list(G.successors(node)) + list(G.predecessors(node))
+            for neighbor in neighbors:
+                if neighbor not in levels:
+                    levels[neighbor] = levels[node] + 1
+                    queue.append(neighbor)
+                    component_nodes.add(neighbor)
+
+        level_groups = {}
+        for node, lvl in levels.items():
+            level_groups.setdefault(lvl, []).append(node)
+
+        max_width = max(len(nodes) for nodes in level_groups.values())
+
+        for lvl, nodes in level_groups.items():
+            n = len(nodes)
+            for i, node in enumerate(nodes):
+                x = x_offset + (i - (n - 1) / 2.0) + max_width / 2.0
+                y = -lvl
+                pos[node] = (x, y)
+
+        x_offset += max_width + 2.0
+        visited_global.update(component_nodes)
+
+    # Any nodes not reachable from the given roots (shouldn't normally
+    # happen, but fall back gracefully rather than crashing).
+    remaining = set(G.nodes()) - visited_global
+    for node in remaining:
+        pos[node] = (x_offset, 0.0)
+        x_offset += 2.0
+
+    return pos
+
+
+# ============================================================================
 # Tree Building Classes and Functions
 # ============================================================================
 
@@ -362,7 +435,7 @@ def RDSnetgraph(
         - "Grid" (grid layout, igraph)
         - "Star" (star layout, igraph)
         - "Random" (random layout, igraph)
-        - "Tree" (hierarchical tree layout, NetworkX with pygraphviz)
+        - "Tree" (hierarchical tree layout, NetworkX, pure-Python BFS levels)
     figsize : tuple, default (14, 12)
         Figure size for matplotlib (width, height)
     show_plot : bool, default True
@@ -497,7 +570,7 @@ def RDSnetgraph(
 
     # Create appropriate graph based on layout
     if layout == "Tree":
-        # Tree layout uses NetworkX with pygraphviz
+        # Tree layout uses NetworkX with a pure-Python hierarchical layout
         return _create_networkx_tree(
             root_nodes, filtered_data, seed_ids, waves, variable, color_mapping,
             vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, title,
@@ -515,7 +588,7 @@ def RDSnetgraph(
 def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mapping,
                           vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, title,
                           figsize, show_plot, save_path):
-    """Create NetworkX tree layout graph (requires pygraphviz)"""
+    """Create NetworkX tree layout graph (pure-Python hierarchical layout, no pygraphviz)"""
     G = create_networkx_graph(root_nodes, df)
 
     if len(G.nodes()) == 0:
@@ -541,13 +614,8 @@ def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mappi
         else:
             roots = [max(G.nodes(), key=lambda n: G.out_degree(n))]
 
-    # Create hierarchical layout using pygraphviz
-    try:
-        pos = nx.drawing.nx_agraph.graphviz_layout(G, prog='dot', root=roots[0] if roots else None)
-    except:
-        # Fallback to spring layout if pygraphviz not available
-        print("Warning: pygraphviz not available, using spring layout instead")
-        pos = nx.spring_layout(G)
+    # Create hierarchical layout (pure Python, no Graphviz/pygraphviz required)
+    pos = hierarchical_layout(G, roots)
 
     # Handle coloring
     if variable and color_mapping:

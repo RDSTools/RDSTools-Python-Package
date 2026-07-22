@@ -8,7 +8,7 @@ Here's a complete example showing how to analyze RDS data from start to finish::
 
     import pandas as pd
     from RDSTools import (
-        load_toy_data, RDSdata, RDSmean, RDStable, RDSlm,
+        load_toy_data, RDSdata, RDSmean, RDStable, RDSlm, RDSglm,
         RDSnetgraph, RDSmap, get_available_seeds, print_map_info
     )
 
@@ -42,7 +42,7 @@ Here's a complete example showing how to analyze RDS data from start to finish::
         x='Age',
         data=rds_data,
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )
@@ -53,7 +53,7 @@ Here's a complete example showing how to analyze RDS data from start to finish::
         x='Sex',
         data=rds_data,
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000
     )
     print(sex_table)
@@ -64,7 +64,7 @@ Here's a complete example showing how to analyze RDS data from start to finish::
         y='Race',
         data=rds_data,
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         margins=1  # row proportions
     )
@@ -75,7 +75,7 @@ Here's a complete example showing how to analyze RDS data from start to finish::
         data=rds_data,
         formula='Income ~ Age + C(Sex) + C(Race)',
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=2000,
         n_cores=6
     )
@@ -98,7 +98,7 @@ Weighted mean with bootstrap variance::
         x='Age',
         data=rds_data,
         weight='WEIGHT',
-        var_est='chain1',
+        var_est='chain',
         resample_n=1000
     )
 
@@ -107,7 +107,7 @@ Return bootstrap means for custom analysis::
     result, bootstrap_means, node_counts = RDSmean(
         x='Age',
         data=rds_data,
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         return_bootstrap_means=True,
         return_node_counts=True
@@ -134,7 +134,7 @@ One-way table with different margin options::
         x='Race',
         data=rds_data,
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=500
     )
 
@@ -180,7 +180,7 @@ Multiple linear regression with categorical predictors::
         data=rds_data,
         formula='Income ~ Age + C(Sex) + C(Education) + C(Race)',
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )
@@ -188,10 +188,10 @@ Multiple linear regression with categorical predictors::
 Logistic regression::
 
     # Binary outcome (0/1)
-    model = RDSlm(
+    model = RDSglm(
         data=rds_data,
         formula='Employed ~ Age + C(Sex) + C(Education)',
-        var_est='chain1',
+        var_est='chain',
         resample_n=500
     )
 
@@ -200,7 +200,7 @@ Return bootstrap estimates::
     model, boot_estimates, node_counts = RDSlm(
         data=rds_data,
         formula='Income ~ Age + C(Sex)',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         return_bootstrap_estimates=True,
         return_node_counts=True
@@ -340,7 +340,7 @@ Standalone bootstrap resampling::
         seed_id_col='S_ID',
         seed_col='SEED',
         recruiter_id_col='R_ID',
-        type='tree_uni1',
+        type='tree_uni',
         resample_n=1000
     )
 
@@ -360,7 +360,7 @@ Parallel bootstrap for large datasets::
         seed_id_col='S_ID',
         seed_col='SEED',
         recruiter_id_col='R_ID',
-        type='tree_uni1',
+        type='tree_uni',
         resample_n=10000,
         n_cores=8
     )
@@ -401,7 +401,7 @@ Here's a complete pipeline from data loading to final results::
 
     import pandas as pd
     from RDSTools import (
-        load_toy_data, RDSdata, RDSmean, RDStable, RDSlm,
+        load_toy_data, RDSdata, RDSmean, RDStable, RDSlm, RDSglm,
         RDSnetgraph, RDSmap, get_available_seeds
     )
 
@@ -422,7 +422,7 @@ Here's a complete pipeline from data loading to final results::
         x='Age',
         data=rds_data,
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         n_cores=4
     )
@@ -432,7 +432,7 @@ Here's a complete pipeline from data loading to final results::
         x='Sex',
         data=rds_data,
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000
     )
 
@@ -441,7 +441,7 @@ Here's a complete pipeline from data loading to final results::
         y='Race',
         data=rds_data,
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=1000,
         margins=1
     )
@@ -451,7 +451,7 @@ Here's a complete pipeline from data loading to final results::
         data=rds_data,
         formula='Income ~ Age + C(Sex) + C(Race) + C(Education)',
         weight='WEIGHT',
-        var_est='tree_uni1',
+        var_est='tree_uni',
         resample_n=2000,
         n_cores=4
     )
