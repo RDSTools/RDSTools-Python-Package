@@ -140,7 +140,7 @@ print(f"Max wave: {rds_data['WAVE'].max()}")
 
 ### Means
 
-Estimating mean with respondent driven sampling sample data. This function calculates weighted or unweighted means for either a continuous or a categorical variable. Standard errors are calculated using naive or resampling approaches from 'RDSboot'.
+Estimating mean with respondent driven sampling sample data. This function calculates weighted or unweighted means for a continuous variable. Standard errors are calculated using naive or resampling approaches from 'RDSboot'.
 
 ```python
 from RDSTools import RDSmean
@@ -150,7 +150,7 @@ result = RDSmean(
     x='age',
     data=rds_data,
     weight='WEIGHT',
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000
 )
 
@@ -158,7 +158,7 @@ result = RDSmean(
 result, bootstrap_means = RDSmean(
     x='age',
     data=rds_data,
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000,
     return_bootstrap_means=True
 )
@@ -167,7 +167,7 @@ result, bootstrap_means = RDSmean(
 result, bootstrap_means, node_counts = RDSmean(
     x='age',
     data=rds_data,
-    var_est='chain1', 
+    var_est='chain', 
     resample_n=1000,
     return_bootstrap_means=True,
     return_node_counts=True
@@ -185,7 +185,7 @@ from RDSTools import RDStable
 result = RDStable(
     x="Sex",
     data=rds_data,
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000
 )
 
@@ -194,7 +194,7 @@ result = RDStable(
     x="Sex",
     y="Race", 
     data=rds_data,
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000,
     margins=1  # row proportions
 )
@@ -204,7 +204,7 @@ result, bootstrap_tables = RDStable(
     x="Sex",
     y="Race",
     data=rds_data,
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000,
     return_bootstrap_tables=True
 )
@@ -212,7 +212,14 @@ result, bootstrap_tables = RDStable(
 
 ### Regression
 
-Linear and Logistic Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the lm function in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The formula syntax follows R-style/patsy conventions.
+Regression modeling with Respondent-Driven Sampling (RDS) sample data is split into two functions, mirroring R's `lm` / `glm`:
+
+- **`RDSlm()`** — linear regression for a **numeric (continuous)** outcome (mimics R's `lm`).
+- **`RDSglm()`** — logistic regression for a **binary** outcome (mimics R's `glm` with `family = binomial`).
+
+Each function fits only its own model type: passing a binary/categorical outcome to `RDSlm` (or a numeric/continuous outcome to `RDSglm`) raises a `ValueError` pointing you to the other function. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The formula syntax follows R-style/patsy conventions.
+
+#### Linear regression — `RDSlm`
 
 ```python
 from RDSTools import RDSlm
@@ -222,24 +229,16 @@ result = RDSlm(
     data=rds_data,
     formula="Age ~ Sex + Race",
     weight='WEIGHT',
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000
 )
 
-# Use C() to explicitly mark categorical variables
+# Use C() to explicitly mark categorical predictors
 # This is especially important for numeric codes (e.g., 0/1, 1/2/3)
 result = RDSlm(
     data=rds_data,
     formula="Income ~ Age + C(Sex) + C(Race)",
-    var_est='chain1',
-    resample_n=1000
-)
-
-# Logistic regression (binary dependent variable)
-result = RDSlm(
-    data=rds_data,
-    formula="Employed ~ Age + Education",
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000
 )
 
@@ -247,13 +246,29 @@ result = RDSlm(
 result, bootstrap_estimates = RDSlm(
     data=rds_data,
     formula="Age ~ Sex + Race",
-    var_est='chain1',
+    var_est='chain',
     resample_n=1000,
     return_bootstrap_estimates=True
 )
 ```
 
-**Note on Categorical Variables:** Use `C()` around variable names to treat them as categorical. This is important when:
+#### Logistic regression — `RDSglm`
+
+```python
+from RDSTools import RDSglm
+
+# Logistic regression (binary dependent variable)
+result = RDSglm(
+    data=rds_data,
+    formula="Employed ~ Age + Education",
+    var_est='chain',
+    resample_n=1000
+)
+```
+
+A two-level outcome is coded so that the alphabetically-first level is the baseline (0) and the second is the modeled success (1); the output states the direction explicitly, e.g. `Coefficients: log-odds of yes vs. reference no`. An outcome already supplied as numeric 0/1 is left as coded (success = 1, baseline = 0).
+
+**Note on Categorical Variables:** Use `C()` around predictor names to treat them as categorical. This is important when:
 - Variables are numeric codes (e.g., Sex coded as 0/1)
 - You want to ensure proper dummy variable creation
 - Variables might be interpreted as continuous otherwise
@@ -272,7 +287,7 @@ boot_results = RDSboot(
     seed_id_col='S_ID', 
     seed_col='SEED',
     recruiter_id_col='R_ID',
-    type='tree_uni1',
+    type='tree_uni',
     resample_n=1000
 )
 
@@ -285,7 +300,7 @@ boot_results = RDSBootOptimizedParallel(
     seed_id_col='S_ID',
     seed_col='SEED',
     recruiter_id_col='R_ID',
-    type='tree_uni1',
+    type='tree_uni',
     resample_n=1000,
     n_cores=4
 )
@@ -293,25 +308,19 @@ boot_results = RDSBootOptimizedParallel(
 
 ### Bootstrap Methods
 
-In all bootstrap methods, versions 1 and 2 differ as version 1 sets the number of seeds in a given resample to be consistent with the number of seeds in the original sample (s), while version 2 sets the sample size of a given resample (n_r) to be at least equal to or greater than the original sample (n_s).
+Three resampling methods are available. Each sets the number of seeds in a given resample to be consistent with the number of seeds in the original sample (s).
 
 #### Bootstrap Chain
 
-- **chain1**: Selects (s) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
-
-- **chain2**: 1 seed is sampled using SRSWR from all seeds in the original sample, and all nodes from the chain created by this seed are retained. It then compares (n_r) against (n_s), and, if (n_r < n_s), continues the resampling process by drawing 1 seed and its chains one by one until (n_r ≥ n_s).
+- **chain**: Selects (s) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
 
 #### Resample Tree Unidirectional
 
-- **tree_uni1**: (s) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
-
-- **tree_uni2**: Instead of selecting (s) seeds, it selects one seed, performs Steps B and C for the selected seed. It compares the size of the resample (n_r) and the original sample (n_s), and, if (n_r < n_s), it continues the resampling process by drawing 1 seed, performs Steps B and C and checks (n_r) against (n_s). If (n_r < n_s), the process continues until the sample size of a given resample (n_r) is at least equal to the original sample size (n_s), i.e., (n_r ≥ n_s).
+- **tree_uni**: (s) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
 #### Bootstrap Tree Bidirectional
 
-- **tree_bi1**: Selects (s) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
-
-- **tree_bi2**: Instead of (s) nodes, it selects 1 node using SRSWR from anywhere in all recruitment chains and repeats steps (B),(C), and (D) until (n_r ≥ n_s).
+- **tree_bi**: Selects (s) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
 
 ## Visualization
 
@@ -446,7 +455,7 @@ The package includes parallel processing for bootstrap methods. Unidirectional a
 result = RDSmean(
     x='income',
     data=rds_data,
-    var_est='tree_uni1',
+    var_est='tree_uni',
     resample_n=2000,
     n_cores=8  # Use 8 cores for parallel processing
 )
@@ -466,7 +475,7 @@ With 252 observations:
 
 ```python
 from RDSTools import (
-    load_toy_data, RDSdata, RDSboot, RDSmean, RDStable, RDSlm,
+    load_toy_data, RDSdata, RDSboot, RDSmean, RDStable, RDSlm, RDSglm,
     RDSmap, RDSnetgraph, get_available_seeds, get_available_waves, print_map_info
 )
 
@@ -497,7 +506,7 @@ age_mean = RDSmean(
     x='Age',
     data=rds_data,
     weight='WEIGHT',
-    var_est='tree_uni1',
+    var_est='tree_uni',
     resample_n=1000,
     n_cores=4
 )
@@ -508,7 +517,7 @@ sex_table = RDStable(
     x='Sex',
     data=rds_data,
     weight='WEIGHT',
-    var_est='tree_uni1',
+    var_est='tree_uni',
     resample_n=1000
 )
 print(sex_table)
@@ -518,11 +527,22 @@ model = RDSlm(
     data=rds_data,
     formula='Income ~ Age + C(Sex) + C(Race)',
     weight='WEIGHT',
-    var_est='tree_uni1',
+    var_est='tree_uni',
     resample_n=1000,
     n_cores=4
 )
 print(model)
+
+# 4b. Run logistic regression (binary outcome) with RDSglm
+logit = RDSglm(
+    data=rds_data,
+    formula='Sex ~ Age + C(Race)',
+    weight='WEIGHT',
+    var_est='tree_uni',
+    resample_n=1000,
+    n_cores=4
+)
+print(logit)
 
 # 5. Visualize recruitment network
 seeds = get_available_seeds(rds_data)
@@ -564,9 +584,6 @@ m = RDSmap(
 - scipy ≥ 1.7.0
 - patsy ≥ 0.5.0
 
-**Optional:**
-- pygraphviz (for Tree layout in network graphs)
-
 ## API Reference
 
 ### Core Functions
@@ -575,7 +592,8 @@ m = RDSmap(
 - **`RDSboot()`** - Bootstrap resampling for variance estimation
 - **`RDSmean()`** - Calculate means with RDS adjustments
 - **`RDStable()`** - Generate frequency tables
-- **`RDSlm()`** - Linear and logistic regression models
+- **`RDSlm()`** - Linear regression models (numeric outcome)
+- **`RDSglm()`** - Logistic regression models (binary outcome)
 
 ### Visualization Functions
 
@@ -599,12 +617,9 @@ m = RDSmap(
 
 Available variance estimation methods for `var_est` parameter:
 
-- `chain1` - Bootstrap chain maintaining seed count
-- `chain2` - Bootstrap chain with varying seed count
-- `tree_uni1` - Unidirectional tree resampling maintaining seed count
-- `tree_uni2` - Unidirectional tree resampling with varying seed count
-- `tree_bi1` - Bidirectional tree resampling from n starting nodes
-- `tree_bi2` - Bidirectional tree resampling with sample size matching
+- `chain` - Bootstrap chain resampling
+- `tree_uni` - Unidirectional tree resampling
+- `tree_bi` - Bidirectional tree resampling
 
 ## Documentation
 
@@ -633,6 +648,12 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 If you encounter any problems or have suggestions for improvements, please open an issue on GitHub.
 
 ## Changelog
+
+### Version 0.1.7
+- Split regression into `RDSlm` (linear) and `RDSglm` (logistic), mirroring R's lm/glm
+- `RDSlm` now raises on a binary/categorical outcome (use `RDSglm`); `RDSglm` raises on a numeric/continuous outcome (use `RDSlm`)
+- Logistic outcomes use a consistent alphabetical 0/1 coding; output states the modeled log-odds direction
+- Bootstrap methods are called without the numeric suffix — `chain`, `tree_uni`, `tree_bi` (the 2 version are no longer available)
 
 ### Version 0.1.0
 - Initial release with core RDS analysis functions
