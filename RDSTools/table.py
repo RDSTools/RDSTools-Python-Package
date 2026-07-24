@@ -322,7 +322,7 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
         User specified weight variable for a weighted analysis.
         When set to NULL, the function performs an unweighted analysis.
     var_est : str, optional
-        One of the six bootstrap types or the delta (naive) method.
+        One of the bootstrap types or the delta (naive) method.
         By default the function calculates naive standard errors.
         Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'
     resample_n : int, optional

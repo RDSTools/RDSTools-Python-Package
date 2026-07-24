@@ -105,7 +105,7 @@ Key Features
     - Naive and bootstrap variance estimation
 
 **Bootstrap Variance**
-    - ``RDSboot()`` - Six bootstrap resampling methods
+    - ``RDSboot()`` - Three bootstrap resampling methods
     - ``RDSBootOptimizedParallel()`` - Parallel bootstrap for performance
     - Chain, tree unidirectional, and tree bidirectional methods
 
@@ -125,4 +125,5 @@ Indices and Tables
 * :ref:`genindex`
 * :ref:`modindex`
 * :ref:`search`
+
 

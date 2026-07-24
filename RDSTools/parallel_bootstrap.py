@@ -463,7 +463,7 @@ def single_resample_wrapper_optimized(args):
         result = pd.merge(chains_df, data_boot, on='respondent_id', how='inner')
 
     else:
-        raise ValueError("Specify one of six bootstrap types")
+        raise ValueError("Specify one of the bootstrap types: 'chain', 'tree_uni', 'tree_bi'")
 
     if not result.empty:
         result['RESAMPLE.N'] = resample_idx + 1
@@ -614,7 +614,7 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
                                                    recruiter_id_col, type, resample_n, n_cores)
 
     else:
-        raise ValueError("Specify one of six bootstrap types")
+        raise ValueError("Specify one of the bootstrap types: 'chain', 'tree_uni', 'tree_bi'")
 
     # Extract only RESPONDENT_ID and RESAMPLE.N
     final_results = []

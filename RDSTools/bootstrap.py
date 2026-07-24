@@ -382,7 +382,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
             results_bootstrap_RDS.append(resample_bidirectional_two(data_boot))
 
     else:
-        raise ValueError("Specify one of six bootstrap types")
+        raise ValueError("Specify one of the bootstrap types: 'chain', 'tree_uni', 'tree_bi'")
 
     # Add resample number and format output
     for i, df in enumerate(results_bootstrap_RDS, 1):

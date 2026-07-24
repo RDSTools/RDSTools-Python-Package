@@ -293,7 +293,7 @@ Usage
 
 .. code-block:: python
 
-    RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False)
+    RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
 
 Arguments
 ---------
@@ -321,6 +321,9 @@ Arguments
 
 **return_node_counts**
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
+
+**res_boot**
+    bool, optional. If True, use a residual bootstrap instead of the default case (network) bootstrap. Only valid with a bootstrap var_est method. The reported coefficient estimates are the original (complete-case) fit betas, and the standard errors are the standard deviation of the per-iteration betas. Iterations that cannot be fit are dropped and counted in n_Dropped. Default is False.
 
 Returns
 -------
@@ -420,7 +423,7 @@ Usage
 
 .. code-block:: python
 
-    RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False)
+    RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
 
 Arguments
 ---------
@@ -448,6 +451,9 @@ Arguments
 
 **return_node_counts**
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
+
+**res_boot**
+    bool, optional. If True, use a residual bootstrap instead of the default case (network) bootstrap. Only valid with a bootstrap var_est method. The reported coefficient estimates are the original (complete-case) fit betas, and the standard errors are the standard deviation of the per-iteration betas. Iterations that cannot be fit are dropped and counted in n_Dropped. Default is False.
 
 Outcome coding
 --------------

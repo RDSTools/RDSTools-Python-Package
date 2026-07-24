@@ -16,7 +16,7 @@ class RDSRegressionResult:
     def __init__(self, coefficients, r_squared, f_statistic, formula, n_original,
                  n_analysis=None, is_weighted=False, var_est_method='naive', bootstrap_estimates=None,
                  node_counts=None, n_iterations=None, residual_std_error=None, results_object=None,
-                 df_resid=None, logistic_info=None, residual_bootstrap=False, n_separated=None):
+                 df_resid=None, logistic_info=None, residual_bootstrap=False):
 
         # Store calculated values as attributes
         self.coefficients = coefficients
@@ -35,7 +35,6 @@ class RDSRegressionResult:
         self.df_resid = df_resid
         self.logistic_info = logistic_info
         self.residual_bootstrap = residual_bootstrap
-        self.n_separated = n_separated
 
         # Calculate node statistics if bootstrap data exists
         if node_counts:
@@ -754,16 +753,15 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
     return_node_counts : bool, optional
         If True, return sample size per iteration along with main results (only for bootstrap methods)
     res_boot : bool, optional
-        If True, use a parametric (Bernoulli) bootstrap instead of the default case (network)
+        If True, use a residual bootstrap instead of the default case (network)
         bootstrap. Only valid with a bootstrap var_est method. The reported coefficient
         estimates are the original (complete-case) fit betas and the standard errors are the
         standard deviation of the per-iteration betas (ddof=1), aggregated exactly as the case
         bootstrap does.
 
         Residual bootstrap:
-          A plain additive residual bootstrap is not meaningful for a binary response
-          (y* must be 0/1), so p is estimated first and y* is drawn from a Bernoulli
-          distribution:
+          Because the response is binary, y* must be 0/1: p is estimated first and y*
+          is drawn from that fitted probability.
           1. Fit the model once on the original (complete-case) data to obtain the
              coefficients (betas).
           2. Network-bootstrap the original data and keep the complete cases per iteration.
@@ -776,7 +774,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
              names (levels missing from the refit are recorded as NaN and ignored, na-safe,
              in the SD).
           Iterations that fail to fit (e.g. an all-0 or all-1 y* draw / perfect
-          separation) are dropped (filtering step) and counted separately in n_Separated.
+          separation) are dropped (filtering step).
 
         Dropped iterations are excluded from the standard errors, the model-fit
         statistics, and the resample summary, and are counted in n_Dropped. Default is
@@ -1033,7 +1031,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
         merged_data = pd.merge(data, boot_out, on='ID')
 
-        # Parametric (Bernoulli) bootstrap setup.
+        # Residual bootstrap setup.
         # point_results was fit with statsmodels, whose default missing='drop' removes any
         # row missing ANY formula term (the response AND every covariate used) before
         # fitting. So its fitted values are indexed by exactly the rows that are complete on
@@ -1060,10 +1058,6 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
         bootstrap_residual_deviance = []
         bootstrap_aic = []
         node_counts = []
-        # Count of resamples dropped specifically because the logistic refit was
-        # separated (no finite MLE). Reported separately so an inflated/absent SE
-        # can't hide behind a silent penalty.
-        n_separated = 0
         _SEP_TOL = 1e-6  # a fitted probability within this of 0 or 1 => separation
 
         # Suppress numerical warnings that occur on degenerate resamples.
@@ -1071,9 +1065,9 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
             warnings.filterwarnings("ignore", category=RuntimeWarning)
 
             if res_boot:
-                # ---- Parametric (Bernoulli) bootstrap, logistic ----
-                # A plain additive residual bootstrap is undefined for a binary outcome
-                # (y* must be 0/1). Instead, p is estimated first: for each network
+                # ---- Residual bootstrap, logistic ----
+                # Because the outcome is binary, y* must be 0/1: p is estimated
+                # first. For each network
                 # resample, build the resampled design X* from the drawn complete-case
                 # rows, form the fitted probabilities from the ORIGINAL betas,
                 #   p_hat = 1 / (1 + exp(-X*.beta_hat)),
@@ -1110,11 +1104,9 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                         p_hat = expit(eta)
                         y_star = np.random.binomial(n=1, p=p_hat)
 
-                        # Drop-and-count, trigger 1: an all-0 or all-1 y* draw perfectly
-                        # separates the intercept, so no finite MLE exists. Skip it and
-                        # count it as a separated resample.
+                        # Trigger 1: an all-0 or all-1 y* draw perfectly separates the
+                        # intercept, so no finite MLE exists. Skip the iteration.
                         if np.all(y_star == y_star[0]):
-                            n_separated += 1
                             continue
 
                         # Refit the logistic model on (X*, y*). Use X_boot's own columns so
@@ -1126,11 +1118,11 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                             resample_model = sm.GLM(y_star, X_boot, family=sm.families.Binomial(),
                                                     freq_weights=w_boot)
 
-                        # Drop-and-count on separation instead of silently penalizing it.
+                        # Drop separated resamples instead of silently penalizing them.
                         # A separated resample (e.g. a rare factor level whose y* is
                         # constant) has NO finite MLE for at least one coefficient. Rather
                         # than let it run off to a huge value or shrink it with an arbitrary
-                        # ridge penalty, we skip the iteration and count it. Two triggers:
+                        # ridge penalty, we skip the iteration. Two triggers:
                         #   (2a) the fit itself fails/raises (e.g. PerfectSeparationError), or
                         #   (2b) the fit converges but its fitted probabilities touch 0 or 1
                         #        within tolerance -- the statistical signature of separation
@@ -1139,14 +1131,12 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                         try:
                             resample_results = resample_model.fit()
                         except Exception:
-                            n_separated += 1
                             continue
 
                         fitted_p = np.asarray(resample_results.fittedvalues, dtype=float)
                         if fitted_p.size == 0 or \
                                 np.nanmin(fitted_p) < _SEP_TOL or \
                                 np.nanmax(fitted_p) > 1.0 - _SEP_TOL:
-                            n_separated += 1
                             continue
 
                         # Align refit betas back to the original coefficient names; levels
@@ -1281,8 +1271,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
             results_object=point_results,
             df_resid=avg_df_resid,
             logistic_info=logistic_info,
-            residual_bootstrap=res_boot,
-            n_separated=(n_separated if res_boot else None)
+            residual_bootstrap=res_boot
         )
 
         if return_bootstrap_estimates:

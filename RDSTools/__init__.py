@@ -8,7 +8,7 @@ from .data_processing import RDSdata
 from .bootstrap import RDSboot
 from .mean import RDSmean
 from .table import RDStable
-from .regression import RDSlm
+from .regression import RDSlm, RDSglm
 from .parallel_bootstrap import RDSBootOptimizedParallel
 from .rds_map import (
     RDSmap,
@@ -26,6 +26,7 @@ __all__ = [
     "RDStable",
     "RDSmean",
     "RDSlm",
+    "RDSglm",
     "RDSBootOptimizedParallel",
     "RDSmap",
     "get_available_seeds",
