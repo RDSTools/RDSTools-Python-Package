@@ -147,7 +147,7 @@ from RDSTools import RDSmean
 
 # Basic mean calculation
 result = RDSmean(
-    x='age',
+    x='Age',
     data=rds_data,
     weight='WEIGHT',
     var_est='chain',
@@ -156,7 +156,7 @@ result = RDSmean(
 
 # With optional returns
 result, bootstrap_means = RDSmean(
-    x='age',
+    x='Age',
     data=rds_data,
     var_est='chain',
     resample_n=1000,
@@ -165,7 +165,7 @@ result, bootstrap_means = RDSmean(
 
 # With both optional returns
 result, bootstrap_means, node_counts = RDSmean(
-    x='age',
+    x='Age',
     data=rds_data,
     var_est='chain', 
     resample_n=1000,
@@ -227,17 +227,18 @@ from RDSTools import RDSlm
 # Linear regression (continuous dependent variable)
 result = RDSlm(
     data=rds_data,
-    formula="Age ~ Sex + Race",
+    formula="Outcome_cont ~ Age + Sex",
     weight='WEIGHT',
     var_est='chain',
     resample_n=1000
 )
 
 # Use C() to explicitly mark categorical predictors
-# This is especially important for numeric codes (e.g., 0/1, 1/2/3)
+# This matters for numeric codes: Race is stored as 1/2/3 and would
+# otherwise be treated as a continuous predictor
 result = RDSlm(
     data=rds_data,
-    formula="Income ~ Age + C(Sex) + C(Race)",
+    formula="Outcome_cont ~ Age + Sex + C(Race)",
     var_est='chain',
     resample_n=1000
 )
@@ -245,7 +246,7 @@ result = RDSlm(
 # With optional returns
 result, bootstrap_estimates = RDSlm(
     data=rds_data,
-    formula="Age ~ Sex + Race",
+    formula="Outcome_cont ~ Age + Sex",
     var_est='chain',
     resample_n=1000,
     return_bootstrap_estimates=True
@@ -260,18 +261,39 @@ from RDSTools import RDSglm
 # Logistic regression (binary dependent variable)
 result = RDSglm(
     data=rds_data,
-    formula="Employed ~ Age + Education",
+    formula="Sex ~ Age + C(Race)",
+    var_est='chain',
+    resample_n=1000
+)
+
+# Outcome_cat is already coded 0/1 and is left as supplied
+result = RDSglm(
+    data=rds_data,
+    formula="Outcome_cat ~ Age + Sex",
+    weight='WEIGHT',
     var_est='chain',
     resample_n=1000
 )
 ```
 
-A two-level outcome is coded so that the alphabetically-first level is the baseline (0) and the second is the modeled success (1); the output states the direction explicitly, e.g. `Coefficients: log-odds of yes vs. reference no`. An outcome already supplied as numeric 0/1 is left as coded (success = 1, baseline = 0).
+A two-level outcome is coded so that the alphabetically-first level is the baseline (0) and the second is the modeled success (1); the output states the direction explicitly, e.g. `Coefficients: log-odds of M vs. reference F`. An outcome already supplied as numeric 0/1 is left as coded (success = 1, baseline = 0).
 
 **Note on Categorical Variables:** Use `C()` around predictor names to treat them as categorical. This is important when:
-- Variables are numeric codes (e.g., Sex coded as 0/1)
+- Variables are numeric codes (e.g., `Race` coded as 1/2/3)
 - You want to ensure proper dummy variable creation
 - Variables might be interpreted as continuous otherwise
+
+**Residual bootstrap (`res_boot=True`):** an alternative to the default case bootstrap, available with any resampling `var_est`. Useful when categorical predictors have enough missingness that levels drop out of resamples. Both options report the same coefficients and differ only in the standard errors — in `RDSglm` the outcome is regenerated from the fitted model, which assumes the model is correct and typically yields smaller SEs, so state which one you used. See the [full documentation](https://rdstools-python-package.readthedocs.io/en/latest/) for details.
+
+```python
+result = RDSglm(
+    data=rds_data,
+    formula="Sex ~ Age + C(Race)",
+    var_est='chain',
+    resample_n=1000,
+    res_boot=True
+)
+```
 
 ## Sampling Variance
 
@@ -364,6 +386,22 @@ G = RDSnetgraph(
 )
 ```
 
+**Key Parameters:**
+- `seed_ids` - List of seed IDs to include in the graph
+- `waves` - List of wave numbers to include in the graph
+- `variable` - Column name to color nodes by (optional; defaults to seed/non-seed coloring)
+- `category_colors` - List of colors for the categories of `variable`, in sorted category order. Must match the number of categories exactly
+- `title` - Plot title (default: empty)
+- `vertex_size_seed` - Size of seed nodes (default: 45)
+- `vertex_size` - Size of non-seed nodes (default: 30)
+- `seed_color` - Color of seed nodes when `variable` is not used (default: "#000080", navy)
+- `nonseed_color` - Color of non-seed nodes when `variable` is not used (default: "#FF8C00", dark orange)
+- `edge_width` - Thickness of recruitment edges (default: 1.5)
+- `layout` - Graph layout: 'Spring' (default), 'Circular', 'Kamada-Kawai', 'Grid', 'Star', 'Random', or 'Tree'
+- `figsize` - Matplotlib figure size as (width, height) (default: (14, 12))
+- `show_plot` - Whether to display the plot (default: True)
+- `save_path` - Path to save the figure (default: None, not saved)
+
 
 ### Geographic Mapping
 
@@ -435,9 +473,9 @@ m = RDSmap(
 - `long` - Column name for longitude coordinates
 - `seed_ids` - List of seed IDs to display
 - `waves` - List of wave numbers to display (optional, defaults to all available waves)
-- `seed_color` - Color of seed markers (default: "red")
+- `seed_color` - Color of seed markers (default: "navy")
 - `seed_radius` - Size of seed markers (default: 7)
-- `recruit_color` - Color of recruit markers (default: "blue")
+- `recruit_color` - Color of recruit markers (default: "dark orange")
 - `recruit_radius` - Size of recruit markers (default: 7)
 - `line_color` - Color of recruitment lines (default: "black")
 - `line_weight` - Thickness of recruitment lines (default: 2)
@@ -453,7 +491,7 @@ The package includes parallel processing for bootstrap methods. Unidirectional a
 ```python
 # Use parallel processing for faster bootstrap
 result = RDSmean(
-    x='income',
+    x='Age',
     data=rds_data,
     var_est='tree_uni',
     resample_n=2000,
@@ -525,7 +563,7 @@ print(sex_table)
 # 4. Run regression analysis
 model = RDSlm(
     data=rds_data,
-    formula='Income ~ Age + C(Sex) + C(Race)',
+    formula='Outcome_cont ~ Age + Sex + C(Race)',
     weight='WEIGHT',
     var_est='tree_uni',
     resample_n=1000,

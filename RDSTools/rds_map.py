@@ -102,9 +102,9 @@ def RDSmap(
     long: str,
     seed_ids: Union[List[str], List[int]],
     waves: Optional[List[int]] = None,
-    seed_color: str = "red",
+    seed_color: str = "#000080", #navy
     seed_radius: int = 7,
-    recruit_color: str = "blue",
+    recruit_color: str = "#FF8C00", #darkorange
     recruit_radius: int = 7,
     line_color: str = "black",
     line_weight: int = 2,
@@ -133,11 +133,11 @@ def RDSmap(
         List of wave numbers to display. If not specified, all available waves are included.
         Use get_available_waves() to see available waves, or specify explicitly like
         list(range(0, 4)) or [0, 1, 2, 3] for waves 0-3.
-    seed_color : str, default "red"
+    seed_color : str, default "navy"
         Color of seed circles
     seed_radius : int, default 7
         Size of seed circles
-    recruit_color : str, default "blue"
+    recruit_color : str, default "dark orange"
         Color of recruit circles
     recruit_radius : int, default 7
         Size of recruit circles

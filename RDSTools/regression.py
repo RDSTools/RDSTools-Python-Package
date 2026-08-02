@@ -221,6 +221,51 @@ def _prepare_binary_outcome(y_ser):
 
 
 
+def _report_dropped_resamples(failures, n_requested, n_kept):
+    """Emit ONE summary line for resample iterations that were discarded.
+
+    Previously each failed iteration printed its own traceback message, so a normal
+    run on data with sparse levels produced dozens of 'Error in bootstrap sample N'
+    lines and looked broken -- even though discarding those iterations is the intended
+    behaviour and the count is already reported as n_Dropped.
+
+    Parameters
+    ----------
+    failures : dict
+        Mapping of error message -> number of iterations that failed with it. Iterations
+        skipped by the separation / perfect-fit filters are not errors and so are not in
+        here; they are still reflected in the n_requested - n_kept total.
+    n_requested : int
+        Number of iterations requested (resample_n).
+    n_kept : int
+        Number of iterations retained and used for the standard errors.
+    """
+    n_dropped = n_requested - n_kept
+    if n_dropped <= 0:
+        return
+
+    msg = (f"{n_dropped} of {n_requested} resamples were dropped and excluded from the "
+           f"standard errors ({n_kept} retained).")
+
+    if failures:
+        # Show the distinct failure reasons, most frequent first, so a systematic
+        # problem is visible without one line per iteration.
+        reasons = sorted(failures.items(), key=lambda kv: kv[1], reverse=True)
+        detail = "; ".join(f"{count} x {reason}" for reason, count in reasons)
+        msg += f" Fit errors: {detail}."
+
+    n_filtered = n_dropped - sum(failures.values())
+    if n_filtered > 0:
+        msg += (f" The remaining {n_filtered} were skipped as degenerate "
+                f"(perfect fit / separation).")
+
+    if n_dropped / n_requested > 0.1:
+        msg += (" This is a high drop rate; a sparse factor level or a very small "
+                "resample size is the usual cause.")
+
+    warnings.warn(msg, RuntimeWarning, stacklevel=2)
+
+
 def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None,
                   return_bootstrap_estimates=False, return_node_counts=False, res_boot=False):
     """
@@ -288,35 +333,73 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
     Returns:
     --------
     RDSRegressionResult or tuple
-        An RDSRegressionResult object containing the following elements:
+        An RDSRegressionResult object. Printing it (print(out)) renders the formatted
+        summary; the underlying values are available as the attributes below.
 
-        formula
-            Formula; Variable(s) used for the estimation
+        Note for R users: this object is NOT the named list returned by RDSlm() in R.
+        There are no .model_fit, .additional_info, .resample_summary or
+        .resample_estimates attributes -- those are sections of the printed output,
+        backed by the attributes listed here.
 
-        coefficients
-            DataFrame; Point estimates, standard errors, t-values, and p-values for each coefficient
+        Model and coefficients
+            formula : str
+                The model formula used for the estimation.
+            coefficients : pandas.DataFrame
+                Point estimates, standard errors, t-values, and p-values for each
+                coefficient, in columns 'Estimate', 'Std.Error', 't_values', 'p_values'.
+            results_object : statsmodels results or None
+                The fitted statsmodels object for the point estimates. None for
+                var_est='naive'.
 
-        model_fit
-            Model fit statistics: R-squared, Adjusted R-squared, F-statistic, and residual
-            standard error
+        Model fit (the "model_fit" section of the printed output)
+            r_squared : list of float
+                [R-squared, adjusted R-squared]. Under a bootstrap var_est these are the
+                means over the retained iterations, not the original-fit values.
+            f_statistic : list of float
+                [F, df_model, df_resid]. F is likewise the mean over retained iterations
+                under a bootstrap var_est.
+            residual_std_error : float
+                Residual standard error (mean over retained iterations under a bootstrap
+                var_est). Always None for logistic fits, which is how the printer
+                distinguishes the linear and logistic layouts.
+            df_resid : float
+                Residual degrees of freedom; the mean over retained iterations under a
+                bootstrap var_est. This is also the df used for the bootstrap p-values.
+            logistic_info : None
+                Always None for RDSlm; populated only by RDSglm.
 
-        additional_info
-            Information about the estimation:
-            (1) SE method: variance estimation method
-            (2) Weight: indicator of whether weighted analysis was used
-            (3) n_Data: total number of observations in the input data
-            (4) n_Analysis: number of observations used in the analysis
-                (after NA removal across all formula terms)
-            (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
-            (6) n_Dropped: number of bootstrap iterations skipped due to errors
-                (if SE method is not 'naive')
+        Estimation settings (the "additional_info" section of the printed output)
+            var_est_method : str
+                Variance estimation method ('Naive' when var_est is None).
+            is_weighted : bool
+                Whether a weighted analysis was used.
+            n_original : int
+                Total number of observations in the input data (printed as n_Data).
+            n_analysis : int
+                Number of observations used in the analysis, after NA removal across all
+                formula terms (printed as n_Analysis).
+            n_iterations : int or None
+                Number of resampling iterations REQUESTED (i.e. resample_n). None for
+                var_est='naive'.
+            residual_bootstrap : bool
+                Whether the residual bootstrap was used instead of the case bootstrap.
 
-        resample_summary
-            Descriptive summary of resamples if var_est is not 'naive': mean, SD,
-            min, quartiles, and max of resample sizes
+        Resampling (the "resample_summary" section of the printed output)
+            bootstrap_estimates : list of pandas.Series
+                Coefficient estimates for each RETAINED resampling iteration. Empty for
+                var_est='naive'. This is the per-iteration coefficient table; it is
+                returned separately when return_bootstrap_estimates=True.
+            node_counts : list of int
+                Resample size for each retained iteration. Empty for var_est='naive'.
+                Returned separately when return_node_counts=True.
+            mean_nodes, min_nodes, q1_nodes, median_nodes, q3_nodes, max_nodes
+                Descriptive summary of node_counts. All None for var_est='naive'.
 
-        resample_estimates
-            Coefficient estimates for each resampling iteration if var_est is not 'naive'
+        There is no n_Dropped attribute: the printed value is derived as
+        n_iterations - len(node_counts), i.e. the number of requested iterations that were
+        discarded (fit failure, or the degenerate perfect-fit filter under res_boot).
+        Dropped iterations are excluded from the standard errors, the averaged model-fit
+        statistics, and the resample summary.
 
         When return_bootstrap_estimates=False and return_node_counts=False (default):
             Returns RDSRegressionResult object only
@@ -521,12 +604,16 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
         bootstrap_rse = []
         bootstrap_df_resid = []
         node_counts = []
+        # Tally of fit errors by message; reported once after the loop instead of
+        # printing a line per failed iteration.
+        resample_failures = {}
 
-        # Suppress numerical warnings that occur on degenerate resamples
-        # (e.g., all-identical y values produce divide-by-zero in R² calculation).
-        # The resulting NaN values are filtered out via np.nanmean during aggregation.
+        # Suppress numerical warnings raised on degenerate resamples (e.g. all-identical
+        # y values produce divide-by-zero in R2). Such iterations are dropped or their
+        # NaNs filtered during aggregation, so the warnings carry no information for the
+        # user and would otherwise flood the console.
         with warnings.catch_warnings():
-            warnings.filterwarnings("ignore", category=RuntimeWarning)
+            warnings.simplefilter("ignore")
 
             if res_boot:
                 # ---- Additive residual bootstrap (PI procedure, linear) ----
@@ -586,8 +673,9 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
                         # Report the complete-case resample size used in the refit.
                         node_counts.append(len(drawn_ids))
                     except Exception as e:
-                        # Skip this bootstrap sample if there's an error
-                        print(f"Error in residual bootstrap sample {resample_id}: {str(e)}")
+                        # Skip this bootstrap sample if there's an error. Tallied and
+                        # reported once after the loop rather than printed per iteration.
+                        resample_failures[str(e)] = resample_failures.get(str(e), 0) + 1
                         continue
 
             else:
@@ -612,9 +700,13 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
                         bootstrap_estimates.append(resample_results.params)
                         node_counts.append(len(resample_data))
                     except Exception as e:
-                        # Skip this bootstrap sample if there's an error
-                        print(f"Error in bootstrap sample {resample_id}: {str(e)}")
+                        # Skip this bootstrap sample if there's an error. Tallied and
+                        # reported once after the loop rather than printed per iteration.
+                        resample_failures[str(e)] = resample_failures.get(str(e), 0) + 1
                         continue
+
+        # One summary line for everything that was discarded.
+        _report_dropped_resamples(resample_failures, resample_n, len(node_counts))
 
         # Convert to DataFrame for easier handling
         bootstrap_df = pd.DataFrame(bootstrap_estimates)
@@ -783,36 +875,76 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
     Returns:
     --------
     RDSRegressionResult or tuple
-        An RDSRegressionResult object containing the following elements:
+        An RDSRegressionResult object. Printing it (print(out)) renders the formatted
+        summary; the underlying values are available as the attributes below.
 
-        formula
-            Formula; Variable(s) used for the estimation
+        Note for R users: this object is NOT the named list returned by RDSglm() in R.
+        There are no .model_fit, .additional_info, .resample_summary or
+        .resample_estimates attributes -- those are sections of the printed output,
+        backed by the attributes listed here.
 
-        coefficients
-            DataFrame; Point estimates, standard errors, z-values, and p-values for each
-            coefficient (on the log-odds scale)
+        Model and coefficients
+            formula : str
+                The model formula used for the estimation.
+            coefficients : pandas.DataFrame
+                Point estimates, standard errors, z-values, and p-values for each
+                coefficient on the log-odds scale, in columns 'Estimate', 'Std.Error',
+                'z value', 'p_values'. Note the column is 'z value' (with a space), not
+                't_values' as in RDSlm.
+            results_object : statsmodels results or None
+                The fitted statsmodels GLM object for the point estimates. None for
+                var_est='naive'.
 
-        model_fit
-            Model fit statistics: null deviance, residual deviance, and AIC. The output also
-            states which outcome level is modeled as the success (1) relative to the baseline (0).
+        Model fit (the "model_fit" section of the printed output)
+            logistic_info : dict
+                Keys: 'null_deviance', 'residual_deviance', 'df_null', 'df_resid', 'aic',
+                'success_label', 'baseline_label'. The two label keys record which outcome
+                level is modeled as the success (1) relative to the baseline (0), and drive
+                the "log-odds of <success> vs. reference <baseline>" line in the output.
+                Under a bootstrap var_est the deviances, AIC and df_resid are means over the
+                retained iterations, not the original-fit values; df_null comes from the
+                original fit.
+            df_resid : float
+                Residual degrees of freedom (mean over retained iterations under a
+                bootstrap var_est). Not used for the p-values, which are computed on the
+                normal scale.
+            residual_std_error : None
+                Always None for logistic fits; this is how the printer selects the
+                deviance/AIC layout instead of the R-squared layout.
+            r_squared, f_statistic : list of nan
+                Placeholders only; not defined for logistic regression.
 
-        additional_info
-            Information about the estimation:
-            (1) SE method: variance estimation method
-            (2) Weight: indicator of whether weighted analysis was used
-            (3) n_Data: total number of observations in the input data
-            (4) n_Analysis: number of observations used in the analysis
-                (after NA removal across all formula terms)
-            (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
-            (6) n_Dropped: number of bootstrap iterations skipped due to errors
-                (if SE method is not 'naive')
+        Estimation settings (the "additional_info" section of the printed output)
+            var_est_method : str
+                Variance estimation method ('Naive' when var_est is None).
+            is_weighted : bool
+                Whether a weighted analysis was used.
+            n_original : int
+                Total number of observations in the input data (printed as n_Data).
+            n_analysis : int
+                Number of observations used in the analysis, after NA removal across all
+                formula terms (printed as n_Analysis).
+            n_iterations : int or None
+                Number of resampling iterations REQUESTED (i.e. resample_n). None for
+                var_est='naive'.
+            residual_bootstrap : bool
+                Whether the residual bootstrap was used instead of the case bootstrap.
 
-        resample_summary
-            Descriptive summary of resamples if var_est is not 'naive': mean, SD,
-            min, quartiles, and max of resample sizes
+        Resampling (the "resample_summary" section of the printed output)
+            bootstrap_estimates : list of pandas.Series
+                Coefficient estimates for each RETAINED resampling iteration. Empty for
+                var_est='naive'. Returned separately when return_bootstrap_estimates=True.
+            node_counts : list of int
+                Resample size for each retained iteration. Empty for var_est='naive'.
+                Returned separately when return_node_counts=True.
+            mean_nodes, min_nodes, q1_nodes, median_nodes, q3_nodes, max_nodes
+                Descriptive summary of node_counts. All None for var_est='naive'.
 
-        resample_estimates
-            Coefficient estimates for each resampling iteration if var_est is not 'naive'
+        There is no n_Dropped attribute: the printed value is derived as
+        n_iterations - len(node_counts), i.e. the number of requested iterations that were
+        discarded (fit failure, or the separation filters under res_boot). Dropped
+        iterations are excluded from the standard errors, the averaged model-fit
+        statistics, and the resample summary.
 
         When return_bootstrap_estimates=False and return_node_counts=False (default):
             Returns RDSRegressionResult object only
@@ -925,16 +1057,15 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
         if weight is None:
             model = sm.GLM(y, X, family=sm.families.Binomial())
-            try:
-                results = model.fit()
-            except:
-                results = model.fit_regularized(alpha=0.01)
         else:
             model = sm.GLM(y, X, family=sm.families.Binomial(), freq_weights=data_valid[weight])
-            try:
-                results = model.fit()
-            except:
-                results = model.fit_regularized(alpha=0.01)
+
+        # No penalized fallback here. A separated model has no finite MLE, and
+        # substituting a ridge fit would report shrunken estimates alongside standard
+        # errors that are not the MLE standard errors, with nothing in the output saying
+        # so. There is no iteration to drop in the single-fit case, so the failure is
+        # surfaced instead.
+        results = model.fit()
 
         # Extract coefficient table
         coef_df = results.summary2().tables[1].copy()
@@ -993,16 +1124,13 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
         if weight is None:
             point_model = sm.GLM(y, X, family=sm.families.Binomial())
-            try:
-                point_results = point_model.fit()
-            except:
-                point_results = point_model.fit_regularized(alpha=0.01)
         else:
             point_model = sm.GLM(y, X, family=sm.families.Binomial(), freq_weights=data_valid[weight])
-            try:
-                point_results = point_model.fit()
-            except:
-                point_results = point_model.fit_regularized(alpha=0.01)
+
+        # No penalized fallback here either. These betas are the reported Estimate column
+        # and, under res_boot, generate every p_hat, so a substituted ridge fit would
+        # silently contaminate the point estimates and the whole residual bootstrap.
+        point_results = point_model.fit()
 
         # Run bootstrap
         if n_cores is not None:
@@ -1059,10 +1187,16 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
         bootstrap_aic = []
         node_counts = []
         _SEP_TOL = 1e-6  # a fitted probability within this of 0 or 1 => separation
+        # Tally of fit errors by message; reported once after the loop instead of
+        # printing a line per failed iteration.
+        resample_failures = {}
 
-        # Suppress numerical warnings that occur on degenerate resamples.
+        # Suppress numerical warnings raised on degenerate resamples, including
+        # statsmodels' PerfectSeparationWarning. Separated resamples are detected and
+        # dropped explicitly below, so the per-iteration warning carries no information
+        # for the user and would otherwise flood the console.
         with warnings.catch_warnings():
-            warnings.filterwarnings("ignore", category=RuntimeWarning)
+            warnings.simplefilter("ignore")
 
             if res_boot:
                 # ---- Residual bootstrap, logistic ----
@@ -1133,8 +1267,12 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                         except Exception:
                             continue
 
+                        if not getattr(resample_results, 'converged', True):
+                            continue
+
                         fitted_p = np.asarray(resample_results.fittedvalues, dtype=float)
                         if fitted_p.size == 0 or \
+                                not np.all(np.isfinite(fitted_p)) or \
                                 np.nanmin(fitted_p) < _SEP_TOL or \
                                 np.nanmax(fitted_p) > 1.0 - _SEP_TOL:
                             continue
@@ -1157,8 +1295,9 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                         # Report the complete-case resample size used in the refit.
                         node_counts.append(len(drawn_ids))
                     except Exception as e:
-                        # Skip this bootstrap sample if there's an error
-                        print(f"Error in residual bootstrap sample {resample_id}: {str(e)}")
+                        # Skip this bootstrap sample if there's an error. Tallied and
+                        # reported once after the loop rather than printed per iteration.
+                        resample_failures[str(e)] = resample_failures.get(str(e), 0) + 1
                         continue
 
             else:
@@ -1171,17 +1310,39 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
                         if weight is None:
                             resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial())
-                            try:
-                                resample_results = resample_model.fit()
-                            except:
-                                resample_results = resample_model.fit_regularized(alpha=0.01)
                         else:
                             resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial(),
                                                     freq_weights=resample_data[weight])
-                            try:
-                                resample_results = resample_model.fit()
-                            except:
-                                resample_results = resample_model.fit_regularized(alpha=0.01)
+
+                        # Drop separated resamples instead of penalizing them, matching the
+                        # residual branch. A separated resample (e.g. a sparse factor level
+                        # whose outcome is constant among the drawn rows) has NO finite MLE
+                        # for at least one coefficient. Previously such a fit was either
+                        # retained at full magnitude or replaced by a ridge fit; both are
+                        # wrong. Retaining it inflates the bootstrap SD -- this is the
+                        # source of the runaway large-negative coefficients -- and the ridge
+                        # fallback shrank estimates toward zero, deflating it instead.
+                        # Two triggers:
+                        #   (1) the fit itself fails/raises (e.g. PerfectSeparationError), or
+                        #   (2) the fit "converges" but its fitted probabilities touch 0 or 1
+                        #       within tolerance -- the statistical signature of separation.
+                        #       IRLS usually converges to a large finite coefficient under
+                        #       separation rather than raising, so (2) is what actually
+                        #       catches the common case; (1) alone would miss it.
+                        try:
+                            resample_results = resample_model.fit()
+                        except Exception:
+                            continue
+
+                        if not getattr(resample_results, 'converged', True):
+                            continue
+
+                        fitted_p = np.asarray(resample_results.fittedvalues, dtype=float)
+                        if fitted_p.size == 0 or \
+                                not np.all(np.isfinite(fitted_p)) or \
+                                np.nanmin(fitted_p) < _SEP_TOL or \
+                                np.nanmax(fitted_p) > 1.0 - _SEP_TOL:
+                            continue
 
                         # Collect logistic regression statistics
                         bootstrap_df_resid.append(resample_results.df_resid)
@@ -1192,9 +1353,13 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                         bootstrap_estimates.append(resample_results.params)
                         node_counts.append(len(resample_data))
                     except Exception as e:
-                        # Skip this bootstrap sample if there's an error
-                        print(f"Error in bootstrap sample {resample_id}: {str(e)}")
+                        # Skip this bootstrap sample if there's an error. Tallied and
+                        # reported once after the loop rather than printed per iteration.
+                        resample_failures[str(e)] = resample_failures.get(str(e), 0) + 1
                         continue
+
+        # One summary line for everything that was discarded.
+        _report_dropped_resamples(resample_failures, resample_n, len(node_counts))
 
         # Convert to DataFrame for easier handling
         bootstrap_df = pd.DataFrame(bootstrap_estimates)

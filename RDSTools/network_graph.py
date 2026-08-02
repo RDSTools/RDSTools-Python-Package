@@ -380,8 +380,8 @@ def RDSnetgraph(
         title: Optional[str] = None,
         vertex_size_seed: int = 45,
         vertex_size: int = 30,
-        seed_color: str = "#E41A1C",
-        nonseed_color: str = "#377EB8",
+        seed_color: str = "#000080",
+        nonseed_color: str = "#FF8C00",
         edge_width: float = 1.5,
         layout: Literal["Spring", "Circular", "Kamada-Kawai", "Grid", "Star", "Random", "Tree"] = "Spring",
         figsize: tuple = (14, 12),
@@ -419,10 +419,10 @@ def RDSnetgraph(
         Size of the vertices representing seeds in the plot
     vertex_size : int, default 30
         Size of regular (non-seed) vertices in the plot
-    seed_color : str, default "#E41A1C" (red)
+    seed_color : str, default "#000080" (navy)
         Color of seed vertices when variable is not specified.
         Overridden when variable is provided for grouping.
-    nonseed_color : str, default "#377EB8" (blue)
+    nonseed_color : str, default "#FF8C00" (dark orange)
         Color of non-seed vertices when variable is not specified.
         Overridden when variable is provided for grouping.
     edge_width : float, default 1.5
@@ -765,7 +765,7 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
 
     if not node_to_group:
         _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed,
-                              '#E41A1C', '#377EB8', edge_width)
+                              '#000080', '#FF8C00', edge_width)
         return
 
     # Set node sizes and colors
