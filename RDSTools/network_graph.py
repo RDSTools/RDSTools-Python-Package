@@ -6,10 +6,48 @@ import matplotlib
 matplotlib.use('TkAgg')  # For saving to files
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
+import matplotlib.colors as mcolors
 import networkx as nx
 import igraph as ig
 from typing import List, Optional, Union, Literal, Dict, Any
 import warnings
+
+
+def contrasting_label_color(face_color):
+    """Return 'white' or 'black', whichever is readable on `face_color`.
+
+    Node labels are drawn on top of the node, so a fixed black label becomes unreadable
+    on a dark fill (navy seeds being the obvious case). Relative luminance decides:
+    dark fills get white text, light fills keep black.
+    """
+    try:
+        r, g, b = mcolors.to_rgb(face_color)
+    except (ValueError, TypeError):
+        return 'black'
+    # Rec. 709 relative luminance.
+    luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    return 'white' if luminance < 0.5 else 'black'
+
+
+def draw_labels_by_contrast(G, pos, ax, node_colors, font_size=12):
+    """Draw node labels, choosing per-node text colour for readability.
+
+    networkx applies a single `font_color` to every label, so labels are drawn here in
+    groups -- one group per required text colour -- instead of via nx.draw(with_labels=True).
+    """
+    nodes = list(G.nodes())
+    groups = {}
+    for node, face in zip(nodes, node_colors):
+        groups.setdefault(contrasting_label_color(face), []).append(node)
+
+    for text_color, group_nodes in groups.items():
+        nx.draw_networkx_labels(
+            G, pos, ax=ax,
+            labels={n: str(n) for n in group_nodes},
+            font_color=text_color,
+            font_size=font_size
+        )
+
 
 
 # ============================================================================
@@ -378,11 +416,12 @@ def RDSnetgraph(
         variable: Optional[str] = None,
         category_colors: Optional[List[str]] = None,
         title: Optional[str] = None,
-        vertex_size_seed: int = 45,
-        vertex_size: int = 30,
+        vertex_size_seed: int = 100,
+        vertex_size: int = 90,
         seed_color: str = "#000080",
         nonseed_color: str = "#FF8C00",
         edge_width: float = 1.5,
+        label_size: int = 14,
         layout: Literal["Spring", "Circular", "Kamada-Kawai", "Grid", "Star", "Random", "Tree"] = "Spring",
         figsize: tuple = (14, 12),
         show_plot: bool = True,
@@ -415,10 +454,13 @@ def RDSnetgraph(
         20-color palette (see Notes for color order). Only used when 'variable' is specified.
     title : str, optional
         A user-specified title for the network. By default, provides an empty title.
-    vertex_size_seed : int, default 45
-        Size of the vertices representing seeds in the plot
-    vertex_size : int, default 30
-        Size of regular (non-seed) vertices in the plot
+    vertex_size_seed : int, default 100
+        Size of the vertices representing seeds in the plot. Given on the NetworkX
+        scale (marker area in points^2); for igraph layouts it is scaled down
+        automatically so both engines render at a comparable size.
+    vertex_size : int, default 90
+        Size of regular (non-seed) vertices in the plot. Same scaling note as
+        vertex_size_seed.
     seed_color : str, default "#000080" (navy)
         Color of seed vertices when variable is not specified.
         Overridden when variable is provided for grouping.
@@ -427,6 +469,9 @@ def RDSnetgraph(
         Overridden when variable is provided for grouping.
     edge_width : float, default 1.5
         Thickness of edges (connections) in the plot
+    label_size : int, default 14
+        Font size of the node ID labels, in points. Applies to every layout.
+        Reduce it on dense recruitment chains where labels overlap.
     layout : str, default "Spring"
         Graph layout algorithm. Options:
         - "Spring" (default, Fruchterman-Reingold spring/force-directed layout, igraph)
@@ -573,21 +618,21 @@ def RDSnetgraph(
         # Tree layout uses NetworkX with a pure-Python hierarchical layout
         return _create_networkx_tree(
             root_nodes, filtered_data, seed_ids, waves, variable, color_mapping,
-            vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, title,
-            figsize, show_plot, save_path
+            vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, label_size,
+            title, figsize, show_plot, save_path
         )
     else:
         # All other layouts use igraph
         return _create_igraph_network(
             root_nodes, filtered_data, seed_ids, waves, layout, variable, color_mapping,
-            vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, title,
-            figsize, show_plot, save_path
+            vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, label_size,
+            title, figsize, show_plot, save_path
         )
 
 
 def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mapping,
-                          vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, title,
-                          figsize, show_plot, save_path):
+                          vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width,
+                          label_size, title, figsize, show_plot, save_path):
     """Create NetworkX tree layout graph (pure-Python hierarchical layout, no pygraphviz)"""
     G = create_networkx_graph(root_nodes, df)
 
@@ -620,10 +665,10 @@ def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mappi
     # Handle coloring
     if variable and color_mapping:
         _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
-                                vertex_size, vertex_size_seed, edge_width)
+                                vertex_size, vertex_size_seed, edge_width, label_size)
     else:
         _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed,
-                              seed_color, nonseed_color, edge_width)
+                              seed_color, nonseed_color, edge_width, label_size)
 
     plt.title(title, fontsize=14)
     plt.axis('off')
@@ -642,8 +687,8 @@ def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mappi
 
 
 def _create_igraph_network(root_nodes, df, seed_ids, waves, layout_type, variable, color_mapping,
-                           vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, title,
-                           figsize, show_plot, save_path):
+                           vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width,
+                           label_size, title, figsize, show_plot, save_path):
     """Create igraph network with specified layout"""
     G = create_igraph_graph(root_nodes, df)
 
@@ -689,20 +734,43 @@ def _create_igraph_network(root_nodes, df, seed_ids, waves, layout_type, variabl
         # Default coloring: use seed_color and nonseed_color parameters
         vertex_colors = [seed_color if v['is_seed'] else nonseed_color for v in G.vs]
 
-    # Set vertex sizes based on seed status
-    vertex_sizes = [vertex_size_seed if v['is_seed'] else vertex_size for v in G.vs]
+    # Set vertex sizes based on seed status.
+    #
+    # IMPORTANT: vertex_size means different things in the two drawing engines.
+    # NetworkX's node_size is the marker AREA in points^2 (its own default is 300),
+    # while igraph's matplotlib backend treats vertex_size as a DIAMETER in points
+    # (a normal value there is around 10). Passing the same number to both makes
+    # igraph layouts render as an unreadable blob of oversized, overlapping nodes.
+    # The public vertex_size / vertex_size_seed arguments are documented in the
+    # NetworkX scale, so they are divided down here to the igraph scale. The
+    # defaults (30 / 45) therefore arrive as 10 / 15, matching the sizes used by
+    # the Qt application for the same layouts.
+    IGRAPH_SIZE_SCALE = 3.0
+    ig_size = vertex_size / IGRAPH_SIZE_SCALE
+    ig_size_seed = vertex_size_seed / IGRAPH_SIZE_SCALE
+    vertex_sizes = [ig_size_seed if v['is_seed'] else ig_size for v in G.vs]
 
-    # Create visual style
+    # Create visual style. These values mirror the Qt application's igraph styling
+    # so the two render identically for the same data and layout.
     visual_style = {
         "layout": graph_layout,
+        "bbox": (800, 800),
+        "margin": 40,
         "vertex_size": vertex_sizes,
         "vertex_color": vertex_colors,
         "vertex_label": G.vs["name"],
-        "vertex_label_size": 12,
+        "vertex_label_size": label_size,
+        # Offset labels just outside the vertex. igraph's matplotlib backend
+        # accepts only a SINGLE label colour (a per-vertex list is passed
+        # straight to matplotlib and raises), so contrast cannot be set per
+        # node here. Placing the label outside the marker keeps it readable
+        # against the background whatever the node colour is.
+        "vertex_label_dist": 1.2,
         "edge_color": "black",
+        "edge_arrow_size": 1.5,
+        "edge_arrow_width": 1.5,
         "edge_width": edge_width,
-        "bbox": (figsize[0] * 80, figsize[1] * 80),
-        "margin": 40
+        "edge_curved": 0.2,
     }
 
     # Create figure
@@ -752,7 +820,7 @@ def _create_igraph_network(root_nodes, df, seed_ids, waves, layout_type, variabl
 
 
 def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
-                             vertex_size, vertex_size_seed, edge_width):
+                             vertex_size, vertex_size_seed, edge_width, label_size=12):
     """Apply color grouping for NetworkX graph"""
     node_to_group = {}
 
@@ -765,7 +833,7 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
 
     if not node_to_group:
         _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed,
-                              '#000080', '#FF8C00', edge_width)
+                              '#000080', '#FF8C00', edge_width, label_size)
         return
 
     # Set node sizes and colors
@@ -775,8 +843,10 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
                    for node in G.nodes()]
 
     nx.draw(G, pos, node_color=node_colors, node_size=node_sizes,
-            with_labels=True, arrows=True, ax=ax, edge_color='black',
+            with_labels=False, arrows=True, ax=ax, edge_color='black',
             width=edge_width)
+    # Labels drawn separately so dark category colours get white text.
+    draw_labels_by_contrast(G, pos, ax, node_colors, font_size=label_size)
 
     from matplotlib.lines import Line2D
     legend_elements = [
@@ -788,7 +858,8 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
     ax.legend(handles=legend_elements, loc='lower left', frameon=False, fontsize=12)
 
 
-def _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width):
+def _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed, seed_color, nonseed_color,
+                           edge_width, label_size=12):
     """Draw NetworkX graph with default seed coloring"""
     node_sizes = [vertex_size_seed if G.nodes[node].get('is_seed', False) else vertex_size
                   for node in G.nodes()]
@@ -796,8 +867,10 @@ def _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed, seed_color
                    else nonseed_color for node in G.nodes()]
 
     nx.draw(G, pos, node_color=node_colors, node_size=node_sizes,
-            with_labels=True, arrows=True, ax=ax, edge_color='black',
+            with_labels=False, arrows=True, ax=ax, edge_color='black',
             width=edge_width)
+    # Labels drawn separately so dark nodes (e.g. navy seeds) get white text.
+    draw_labels_by_contrast(G, pos, ax, node_colors, font_size=label_size)
 
     from matplotlib.lines import Line2D
     legend_elements = [

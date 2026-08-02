@@ -13,9 +13,10 @@ Usage
 
 .. code-block:: python
 
-    RDSnetgraph(data, seed_ids, waves, layout='Spring', variable=None, category_colors=None,
-                vertex_size=6, vertex_size_seed=10, seed_color='#E41A1C', nonseed_color='#377EB8',
-                edge_width=1.0, title=None, figsize=(12, 10), show_plot=True, save_path=None)
+    RDSnetgraph(data, seed_ids, waves, variable=None, category_colors=None, title=None,
+                vertex_size_seed=100, vertex_size=90, seed_color='#000080',
+                nonseed_color='#FF8C00', edge_width=1.5, label_size=14,
+                layout='Spring', figsize=(14, 12), show_plot=True, save_path=None)
 
 Arguments
 ---------
@@ -47,25 +48,43 @@ Arguments
     list of str, optional. Custom colors for categories when using the variable parameter. Must provide exactly one color per category in the variable. Colors are assigned to categories in sorted alphabetical/numerical order. Accepts hex codes (e.g., '#FF0000') or named colors (e.g., 'red'). If not provided, uses the default 20-color palette. Default is None.
 
 **vertex_size**
-    int or float, optional. Size of non-seed vertices (nodes) in the network graph. Default is 6.
+    int or float, optional. Size of non-seed vertices (nodes) in the network graph. Default is 90.
 
 **vertex_size_seed**
-    int or float, optional. Size of seed vertices (nodes) in the network graph. Seeds are typically displayed larger to distinguish them. Default is 10.
+    int or float, optional. Size of seed vertices (nodes) in the network graph. Seeds are displayed larger to distinguish them. Default is 100.
 
 **seed_color**
-    str, optional. Color for seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#E41A1C' (red).
+    str, optional. Color for seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#000080' (navy).
 
 **nonseed_color**
-    str, optional. Color for non-seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#377EB8' (blue).
+    str, optional. Color for non-seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#FF8C00' (dark orange).
+
+**label_size**
+    int, optional. Font size of the node ID labels, in points. Applies to every layout. Reduce it on dense recruitment chains where labels overlap. Default is 14.
+
+.. note::
+   ``vertex_size`` and ``vertex_size_seed`` are given on the NetworkX scale (marker area
+   in points squared). The ``Tree`` layout is drawn with NetworkX and uses them directly;
+   every other layout is drawn with igraph, whose sizes are diameters in points, so the
+   values are scaled down automatically. Both engines therefore render at a comparable
+   size for the same argument.
+
+.. note::
+   Label placement differs by drawing engine. The ``Tree`` layout (NetworkX) draws labels
+   inside the node, choosing white or black automatically -- whichever is readable against
+   the node color -- so a dark fill gets white text and a light fill keeps black. All other
+   layouts (igraph) place the label just outside the node instead, because igraph's
+   matplotlib backend accepts only one label color for the whole graph. Either way the
+   labels stay legible whatever colors you choose; no argument controls this.
 
 **edge_width**
-    float, optional. Width of edges (lines) connecting nodes in the recruitment network. Default is 1.0.
+    float, optional. Width of edges (lines) connecting nodes in the recruitment network. Default is 1.5.
 
 **title**
     str, optional. Title for the network graph. If not provided, a default title is automatically generated showing the seeds and waves included.
 
 **figsize**
-    tuple of (int, int), optional. Figure size in inches as (width, height). Default is (12, 10).
+    tuple of (int, int), optional. Figure size in inches as (width, height). Default is (14, 12).
 
 **show_plot**
     bool, optional. If True, displays the plot in the current environment. If False, the plot is not shown but can still be saved using save_path. Default is True.
@@ -110,8 +129,8 @@ Examples
         layout='Spring',
         variable='Sex',
         title='Recruitment by Sex',
-        vertex_size_seed=10,
-        vertex_size=6,
+        vertex_size_seed=100,
+        vertex_size=90,
         figsize=(14, 12)
     )
 
@@ -182,8 +201,8 @@ Usage
 
 .. code-block:: python
 
-    RDSmap(data, lat, long, seed_ids, waves=None, seed_color="red", seed_radius=7,
-           recruit_color="blue", recruit_radius=7, line_color="black", line_weight=2,
+    RDSmap(data, lat, long, seed_ids, waves=None, seed_color="navy", seed_radius=7,
+           recruit_color="darkorange", recruit_radius=7, line_color="black", line_weight=2,
            line_dashArray=None, output_file='participant_map.html', zoom_start=5,
            open_browser=False)
 
@@ -206,13 +225,13 @@ Arguments
     list of int, optional. List of wave numbers to display on the map. If not specified, all available waves are automatically included. Wave 0 represents seeds. Use get_available_waves() to see available waves, or specify explicitly like list(range(0, 4)) or [0, 1, 2, 3] for waves 0-3. Default is None (all waves).
 
 **seed_color**
-    str, optional. Color of seed circle markers on the map. Accepts standard CSS color names (e.g., 'red', 'blue', 'green') or hex codes (e.g., '#FF0000'). Default is 'red'.
+    str, optional. Color of seed circle markers on the map. Accepts standard CSS color names (e.g., 'navy', 'darkorange', 'green') or hex codes (e.g., '#000080'). Default is 'navy'.
 
 **seed_radius**
     int, optional. Radius (size) of seed circle markers in pixels. Larger values create bigger circles. Default is 7.
 
 **recruit_color**
-    str, optional. Color of recruit circle markers on the map. Accepts standard CSS color names or hex codes. Default is 'blue'.
+    str, optional. Color of recruit circle markers on the map. Accepts standard CSS color names or hex codes. Default is 'darkorange'.
 
 **recruit_radius**
     int, optional. Radius (size) of recruit circle markers in pixels. Default is 7.
@@ -241,8 +260,8 @@ Returns
 **folium.Map**
     A Folium map object containing the interactive visualization. The map shows:
 
-    * Seed locations as circle markers (red by default)
-    * Non-seed locations as circle markers (blue by default)
+    * Seed locations as circle markers (navy by default)
+    * Non-seed locations as circle markers (dark orange by default)
     * Lines connecting recruiters to recruits for consecutive waves
     * Interactive popups with participant details (ID, seed ID)
     * A legend showing seed and recruit marker types
@@ -308,9 +327,9 @@ Examples
         waves=list(range(0, 4)),
         lat='Latitude',
         long='Longitude',
-        seed_color='red',
+        seed_color='crimson',
         seed_radius=7,
-        recruit_color='blue',
+        recruit_color='teal',
         recruit_radius=7,
         line_color='black',
         line_weight=2,

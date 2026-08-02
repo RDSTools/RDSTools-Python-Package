@@ -392,15 +392,18 @@ G = RDSnetgraph(
 - `variable` - Column name to color nodes by (optional; defaults to seed/non-seed coloring)
 - `category_colors` - List of colors for the categories of `variable`, in sorted category order. Must match the number of categories exactly
 - `title` - Plot title (default: empty)
-- `vertex_size_seed` - Size of seed nodes (default: 45)
-- `vertex_size` - Size of non-seed nodes (default: 30)
+- `vertex_size_seed` - Size of seed nodes (default: 100)
+- `vertex_size` - Size of non-seed nodes (default: 90)
 - `seed_color` - Color of seed nodes when `variable` is not used (default: "#000080", navy)
 - `nonseed_color` - Color of non-seed nodes when `variable` is not used (default: "#FF8C00", dark orange)
 - `edge_width` - Thickness of recruitment edges (default: 1.5)
+- `label_size` - Font size of node ID labels in points (default: 14); reduce on dense chains
 - `layout` - Graph layout: 'Spring' (default), 'Circular', 'Kamada-Kawai', 'Grid', 'Star', 'Random', or 'Tree'
 - `figsize` - Matplotlib figure size as (width, height) (default: (14, 12))
 - `show_plot` - Whether to display the plot (default: True)
 - `save_path` - Path to save the figure (default: None, not saved)
+
+Labels stay legible whatever colors you pick: the `Tree` layout draws them inside the node in white or black, whichever contrasts; other layouts place them just outside it. Note that `vertex_size` is on the NetworkX scale and is scaled down automatically for the non-`Tree` layouts, which use igraph.
 
 
 ### Geographic Mapping
@@ -691,7 +694,8 @@ If you encounter any problems or have suggestions for improvements, please open 
 - Split regression into `RDSlm` (linear) and `RDSglm` (logistic), mirroring R's lm/glm
 - `RDSlm` now raises on a binary/categorical outcome (use `RDSglm`); `RDSglm` raises on a numeric/continuous outcome (use `RDSlm`)
 - Logistic outcomes use a consistent alphabetical 0/1 coding; output states the modeled log-odds direction
-- Bootstrap methods are called without the numeric suffix — `chain`, `tree_uni`, `tree_bi` (the 2 version are no longer available)
+- Bootstrap methods are called without the numeric suffix — `chain`, `tree_uni`, `tree_bi`
+- Visualization color accessibility on gray scale.
 
 ### Version 0.1.0
 - Initial release with core RDS analysis functions

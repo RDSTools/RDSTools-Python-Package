@@ -323,49 +323,82 @@ Arguments
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
 
 **res_boot**
-    bool, optional. If True, use a residual bootstrap instead of the default case (network) bootstrap. Only valid with a bootstrap var_est method. The reported coefficient estimates are the original (complete-case) fit betas, and the standard errors are the standard deviation of the per-iteration betas. Iterations that cannot be fit are dropped and counted in n_Dropped. Default is False.
+    bool, optional. If True, use a residual bootstrap instead of the default case (network) bootstrap (Davison & Hinkley, 1997). Only valid with a bootstrap var_est method; raises a ValueError otherwise. Both options report the same coefficients -- those of the original fit -- and differ only in the standard errors. Default is False.
+
+    The case bootstrap redraws respondents from the recruitment network and refits on their observed outcomes. The residual bootstrap first restricts to rows that are complete on every term in the formula, draws from those, and rebuilds each drawn row's outcome from the original fit before refitting. Because each row keeps its own residual, the rebuilt outcome equals the observed one, so the two options differ through which rows are eligible rather than through the outcome values. On data with appreciable missingness in the model variables the resulting standard errors can differ noticeably.
+
+    The residual bootstrap is useful when a categorical predictor has enough missing cases that some of its levels fail to appear in a case resample.
 
 Returns
 -------
 
 **RDSRegressionResult or tuple**
-    An RDSRegressionResult object containing the following elements:
+    An RDSRegressionResult object. ``print(result)`` renders the full summary; the values
+    behind it are available as the attributes below.
 
-    formula
-        Formula; Variable(s) used for the estimation
+    .. note::
+       This object is not a dictionary or a named list. There are no ``.model_fit``,
+       ``.additional_info``, ``.resample_summary`` or ``.resample_estimates`` attributes --
+       those name sections of the printed output, which are backed by the attributes
+       listed here.
 
-    coefficients
-        DataFrame; Point estimates, standard errors, t-values, and p-values for each coefficient
+    Model and coefficients
+        **formula** : str
+            The model formula used for the estimation.
+        **coefficients** : pandas.DataFrame
+            Point estimates, standard errors, t-values and p-values, in columns
+            ``Estimate``, ``Std.Error``, ``t_values``, ``p_values``.
+        **results_object**
+            The fitted statsmodels object for the point estimates. None when var_est is
+            'naive'.
 
-    model_fit
-        Model fit statistics: R-squared, Adjusted R-squared, F-statistic, and residual standard error
+    Model fit (the "model_fit" section of the printed output)
+        **r_squared** : list of float
+            ``[R-squared, adjusted R-squared]``.
+        **f_statistic** : list of float
+            ``[F, df_model, df_resid]``.
+        **residual_std_error** : float
+            Residual standard error. Always None for logistic fits.
+        **df_resid** : float
+            Residual degrees of freedom; also the df used for the bootstrap p-values.
+        **logistic_info**
+            Always None for RDSlm; populated only by RDSglm.
 
-    additional_info
-        Information about the estimation:
-        (1) SE method: variance estimation method
-        (2) Weight: indicator of whether weighted analysis was used
-        (3) n_Data: total number of observations in the input data
-        (4) n_Analysis: number of observations used in the analysis (after NA removal across all formula terms)
-        (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
-        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
+        Under a resampling var_est these are averages over the retained resamples -- see
+        *Reporting resampled results* below.
 
-    resample_summary
-        Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes
+    Estimation settings (the "additional_info" section of the printed output)
+        **var_est_method** : str
+            Variance estimation method ('Naive' when var_est is None).
+        **is_weighted** : bool
+            Whether a weighted analysis was used.
+        **n_original**, **n_analysis** : int
+            Rows in the input data (printed as n_Data), and rows actually used after NA
+            removal across all formula terms (printed as n_Analysis).
+        **n_iterations** : int or None
+            Number of resampling iterations REQUESTED (i.e. resample_n). None when
+            var_est is 'naive'.
+        **residual_bootstrap** : bool
+            Whether the residual bootstrap was used instead of the case bootstrap.
 
-    resample_estimates
-        Coefficient estimates for each resampling iteration if var_est is not 'naive'
+    Resampling (the "resample_summary" section of the printed output)
+        **bootstrap_estimates** : list of pandas.Series
+            Coefficients from each RETAINED resample. Empty when var_est is 'naive'.
+            Also returned separately when return_bootstrap_estimates=True.
+        **node_counts** : list of int
+            Size of each retained resample. Empty when var_est is 'naive'. Also returned
+            separately when return_node_counts=True.
+        **mean_nodes**, **min_nodes**, **q1_nodes**, **median_nodes**, **q3_nodes**, **max_nodes**
+            Summary of node_counts. All None when var_est is 'naive'.
 
-    When return_bootstrap_estimates=False and return_node_counts=False (default):
-        Returns RDSRegressionResult object only
+    .. note::
+       There is no ``n_Dropped`` attribute. The printed value is derived as
+       ``n_iterations - len(node_counts)`` -- the number of requested resamples that were
+       discarded. See *Reporting resampled results* below.
 
-    When return_bootstrap_estimates=True and return_node_counts=False:
-        Returns (RDSRegressionResult, bootstrap_estimates_list)
-
-    When return_bootstrap_estimates=False and return_node_counts=True:
-        Returns (RDSRegressionResult, node_counts_list)
-
-    When return_bootstrap_estimates=True and return_node_counts=True:
-        Returns (RDSRegressionResult, bootstrap_estimates_list, node_counts_list)
+    With return_bootstrap_estimates and/or return_node_counts set, a tuple is returned
+    instead: the result, then the bootstrap estimates, then the node counts, including
+    only the ones requested.
 
 Notes
 -----
@@ -377,6 +410,16 @@ In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampl
 
 'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
 
+
+Reporting resampled results
+---------------------------
+
+Two things to know when ``var_est`` is a resampling method.
+
+**Model fit statistics are averages.** R-squared, adjusted R-squared, the F-statistic, the residual standard error and the residual degrees of freedom are means over the resamples that were retained, not the fit statistics of your model. The coefficients themselves are always taken from the original fit, never averaged.
+
+**Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``n_Dropped`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
+
 Examples
 --------
 
@@ -387,7 +430,7 @@ Examples
     # Linear regression (continuous dependent variable)
     result = RDSlm(
         data=rds_data,
-        formula="Age ~ C(Sex)",
+        formula="Outcome_cont ~ Age + C(Sex)",
         weight='WEIGHT',
         var_est='chain',
         resample_n=1000
@@ -396,7 +439,7 @@ Examples
     # Parallel regression with multiple predictors
     result = RDSlm(
         data=rds_data,
-        formula="Income ~ Age + C(Education) + C(Race)",
+        formula="Outcome_cont ~ Age + C(Sex) + C(Race)",
         var_est='tree_uni',
         resample_n=1000,
         n_cores=4
@@ -405,7 +448,7 @@ Examples
     # Return bootstrap estimates and node counts
     result, bootstrap_estimates, node_counts = RDSlm(
         data=rds_data,
-        formula="Age ~ C(Sex)",
+        formula="Outcome_cont ~ Age + C(Sex)",
         var_est='tree_uni',
         resample_n=1000,
         return_bootstrap_estimates=True,
@@ -453,7 +496,13 @@ Arguments
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
 
 **res_boot**
-    bool, optional. If True, use a residual bootstrap instead of the default case (network) bootstrap. Only valid with a bootstrap var_est method. The reported coefficient estimates are the original (complete-case) fit betas, and the standard errors are the standard deviation of the per-iteration betas. Iterations that cannot be fit are dropped and counted in n_Dropped. Default is False.
+    bool, optional. If True, use a residual bootstrap instead of the default case (network) bootstrap (Davison & Hinkley, 1997). Only valid with a bootstrap var_est method; raises a ValueError otherwise. Both options report the same coefficients -- those of the original fit -- and differ only in the standard errors. Default is False.
+
+    Because the outcome is binary there are no residuals to reuse, so this option regenerates it. For each resample the fitted probability of every drawn respondent is computed from the original coefficients, their outcome is redrawn from that probability, and the model is refit. This makes it a parametric bootstrap in the sense of Davison & Hinkley (1997, ch. 7).
+
+    Two consequences are worth noting before choosing it. It assumes the fitted model is correct, so it measures variability under that assumption and cannot detect a misspecified model; its standard errors are typically smaller than the case bootstrap's, and the two can disagree on whether a borderline coefficient is significant. State which option you used when reporting results. It is also far less prone to separation, since a redrawn outcome rarely produces the degenerate configurations that redrawing real respondents does.
+
+    The residual bootstrap is useful when a categorical predictor has enough missing cases that some of its levels fail to appear in a case resample.
 
 Outcome coding
 --------------
@@ -464,43 +513,75 @@ Returns
 -------
 
 **RDSRegressionResult or tuple**
-    An RDSRegressionResult object containing the following elements:
+    An RDSRegressionResult object. ``print(result)`` renders the full summary; the values
+    behind it are available as the attributes below.
 
-    formula
-        Formula; Variable(s) used for the estimation
+    .. note::
+       This object is not a dictionary or a named list. There are no ``.model_fit``,
+       ``.additional_info``, ``.resample_summary`` or ``.resample_estimates`` attributes --
+       those name sections of the printed output, which are backed by the attributes
+       listed here.
 
-    coefficients
-        DataFrame; Point estimates, standard errors, z-values, and p-values for each coefficient (on the log-odds scale)
+    Model and coefficients
+        **formula** : str
+            The model formula used for the estimation.
+        **coefficients** : pandas.DataFrame
+            Point estimates, standard errors, z-values and p-values on the log-odds
+            scale, in columns ``Estimate``, ``Std.Error``, ``z value``, ``p_values``.
+            Note the column is ``z value`` (with a space), not ``t_values`` as in RDSlm.
+        **results_object**
+            The fitted statsmodels GLM object for the point estimates. None when var_est
+            is 'naive'.
 
-    model_fit
-        Model fit statistics: null deviance, residual deviance, and AIC. The output also states which outcome level is modeled as the success (1) relative to the baseline (0).
+    Model fit (the "model_fit" section of the printed output)
+        **logistic_info** : dict
+            Keys ``null_deviance``, ``residual_deviance``, ``df_null``, ``df_resid``,
+            ``aic``, plus ``success_label`` and ``baseline_label`` recording which outcome
+            level is the modelled event (see *Outcome coding* above).
+        **df_resid** : float
+            Residual degrees of freedom. Not used for the p-values, which are computed on
+            the normal scale.
+        **residual_std_error**
+            Always None for logistic fits.
+        **r_squared**, **f_statistic**
+            Placeholders (NaN); not defined for logistic regression.
 
-    additional_info
-        Information about the estimation:
-        (1) SE method: variance estimation method
-        (2) Weight: indicator of whether weighted analysis was used
-        (3) n_Data: total number of observations in the input data
-        (4) n_Analysis: number of observations used in the analysis (after NA removal across all formula terms)
-        (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
-        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
+        Under a resampling var_est the deviances, AIC and df_resid are averages over the
+        retained resamples -- see *Reporting resampled results* below. ``df_null`` comes
+        from the original fit.
 
-    resample_summary
-        Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes
+    Estimation settings (the "additional_info" section of the printed output)
+        **var_est_method** : str
+            Variance estimation method ('Naive' when var_est is None).
+        **is_weighted** : bool
+            Whether a weighted analysis was used.
+        **n_original**, **n_analysis** : int
+            Rows in the input data (printed as n_Data), and rows actually used after NA
+            removal across all formula terms (printed as n_Analysis).
+        **n_iterations** : int or None
+            Number of resampling iterations REQUESTED (i.e. resample_n). None when
+            var_est is 'naive'.
+        **residual_bootstrap** : bool
+            Whether the residual bootstrap was used instead of the case bootstrap.
 
-    resample_estimates
-        Coefficient estimates for each resampling iteration if var_est is not 'naive'
+    Resampling (the "resample_summary" section of the printed output)
+        **bootstrap_estimates** : list of pandas.Series
+            Coefficients from each RETAINED resample. Empty when var_est is 'naive'.
+            Also returned separately when return_bootstrap_estimates=True.
+        **node_counts** : list of int
+            Size of each retained resample. Empty when var_est is 'naive'. Also returned
+            separately when return_node_counts=True.
+        **mean_nodes**, **min_nodes**, **q1_nodes**, **median_nodes**, **q3_nodes**, **max_nodes**
+            Summary of node_counts. All None when var_est is 'naive'.
 
-    When return_bootstrap_estimates=False and return_node_counts=False (default):
-        Returns RDSRegressionResult object only
+    .. note::
+       There is no ``n_Dropped`` attribute. The printed value is derived as
+       ``n_iterations - len(node_counts)`` -- the number of requested resamples that were
+       discarded. See *Reporting resampled results* below.
 
-    When return_bootstrap_estimates=True and return_node_counts=False:
-        Returns (RDSRegressionResult, bootstrap_estimates_list)
-
-    When return_bootstrap_estimates=False and return_node_counts=True:
-        Returns (RDSRegressionResult, node_counts_list)
-
-    When return_bootstrap_estimates=True and return_node_counts=True:
-        Returns (RDSRegressionResult, bootstrap_estimates_list, node_counts_list)
+    With return_bootstrap_estimates and/or return_node_counts set, a tuple is returned
+    instead: the result, then the bootstrap estimates, then the node counts, including
+    only the ones requested.
 
 Notes
 -----
@@ -512,6 +593,16 @@ In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampl
 
 'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
 
+
+Reporting resampled results
+---------------------------
+
+Two things to know when ``var_est`` is a resampling method.
+
+**Model fit statistics are averages.** The null and residual deviances, the AIC and the residual degrees of freedom are means over the resamples that were retained, not the fit statistics of your model. The coefficients themselves are always taken from the original fit, never averaged.
+
+**Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``n_Dropped`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
+
 Examples
 --------
 
@@ -522,9 +613,20 @@ Examples
     # Logistic regression (binary dependent variable)
     result = RDSglm(
         data=rds_data,
-        formula="Employed ~ Age + C(Sex)",
+        formula="Outcome_cat ~ Age + C(Sex)",
         weight='WEIGHT',
         var_est='chain',
         resample_n=100
     )
+
+References
+==========
+
+Davison, A. C., & Hinkley, D. V. (1997). *Bootstrap methods and their application*. Cambridge University Press.
+
+Handcock, M. S., Fellows, I. E., & Gile, K. J. (2024). *RDS: Respondent-Driven Sampling* (R package version 0.9-9). https://CRAN.R-project.org/package=RDS
+
+Salganik, M. J. (2006). Variance estimation, design effects, and sample size calculations for respondent-driven sampling. *Journal of Urban Health*, 83(1), i98-i112.
+
+Volz, E., & Heckathorn, D. D. (2008). Probability based estimation theory for respondent driven sampling. *Journal of Official Statistics*, 24(1), 79-97.
 
