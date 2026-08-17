@@ -1,144 +1,92 @@
-Quick Start
-===========
+Data Processing
+===============
 
-This guide will get you started with RDS Tools in just a few minutes.
+The RDSdata function is the foundational function for processing respondent-driven sampling (RDS) survey data. It reconstructs recruitment chains, calculates wave numbers, identifies seeds, and imputes missing degree values by tracking how participants recruited one another through coupon redemption. **Use RDSdata before applying any estimation or plotting functions from the RDSTools package.**
 
-Basic Usage
------------
+Usage
+-----
 
-Import the necessary modules::
+.. code-block:: python
 
-    from RDSTools import load_toy_data, RDSdata, RDSmean, RDStable, RDSlm, RDSglm, RDSnetgraph, RDSmap
+    RDSdata(data, unique_id, redeemed_coupon, issued_coupons, degree, zero_degree="hotdeck", NA_degree="hotdeck")
 
-Load your data::
+Arguments
+---------
 
-    # To use toy data (recommended for testing):
-    toy_data = load_toy_data()
+**data**
+    pandas.DataFrame. Should contain an ID variable for sample case, corresponding redeemed coupon code, and issued coupon code.
 
-    # Or to use your own data:
-    import pandas as pd
-    data = pd.read_csv("your_survey_data.csv")
+**unique_id**
+    str. The column name of the column with respondent IDs.
 
-Process RDS Data
-----------------
+**redeemed_coupon**
+    str. The column name of the column with coupon codes redeemed by respondents when participating in the study.
 
-Process your raw survey data to create the RDS network structure::
+**issued_coupons**
+    list of str. The column name of the column with coupon codes issued to respondents (i.e., coupons given to respondents to recruit their peers). If multiple coupons are issued, list all coupon code variables.
 
-    rds_processed = RDSdata(
+**degree**
+    str. The column name of the column with degree (i.e., network size) reported by respondents.
+
+**zero_degree**
+    str, optional. Used to set the method for handling zero values in the 'degree' variable. Three available methods are: mean imputation, median imputation, and hotdeck imputation. The default is hotdeck.
+
+    * **mean**: Impute all positions that require imputation with the average value of all non-zero and non-missing values from the input degree.
+    * **median**: Impute all positions that require imputation with the median value of all non-zero and non-missing values from the input degree.
+    * **hotdeck**: For each position needing imputation, perform random sampling with replacement from all non-zero and non-missing values in the input degree, where each value has equal probability of being selected. The sampled value is then used as the imputed value.
+
+**NA_degree**
+    str, optional. Used to set the method for handling missing values in the 'degree' variable. Three available methods are: mean imputation, median imputation, and hotdeck imputation. The default is hotdeck.
+
+    * **mean**: Impute all positions that require imputation with the average value of all non-zero and non-missing values from the input degree.
+    * **median**: Impute all positions that require imputation with the median value of all non-zero and non-missing values from the input degree.
+    * **hotdeck**: For each position needing imputation, perform random sampling with replacement from all non-zero and non-missing values in the input degree, where each value has equal probability of being selected. The sampled value is then used as the imputed value.
+
+Returns
+-------
+
+**pandas.DataFrame**
+    A data frame with all original variables, some renamed, and new RDS-related information:
+
+    * **ID** (str): Renamed unique_id
+    * **R_CP** (str): Renamed redeemed coupon ID
+    * **T_CP1 - T_CPn** (str): Renamed issued_coupon
+    * **DEGREE** (original type): Original degree variable
+    * **DEGREE_IMP** (float): Degree variable with missing 0 and/or missing values treated
+    * **WEIGHT** (float): Weight variable calculated as 1/DEGREE_IMP
+    * **WAVE** (int): Indicates the wave a node was introduced into the data. The value of Seed is 0
+    * **S_ID** (str): Indicates the ID of the seed corresponding to the node. For seeds, the value is the same as the value of ID
+    * **R_ID** (str): Indicates the ID of the recruiter node. For seeds, the value is NA because there is no recruiter for seeds among respondents
+    * **SEED** (int): Values are only 0 and 1, they are used to indicate whether the node is seed or not. If it is seed, the value is 1, if not, it is 0
+    * **CP_ISSUED** (int): The count of issued coupons to the respondent
+    * **CP_USED** (int): The count of used coupons (i.e., coupons redeemed by recruits) among the issued coupons
+
+Example
+-------
+
+.. code-block:: python
+
+    from RDSTools import load_toy_data, RDSdata
+
+    # Using the built-in toy dataset
+    data = load_toy_data()
+
+    rds_data = RDSdata(
         data=data,
-        unique_id="participant_id",
-        redeemed_coupon="coupon_used",
-        issued_coupons=["coupon1", "coupon2", "coupon3"],
-        degree="network_size"
+        unique_id="ID",
+        redeemed_coupon="CouponR",
+        issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
+        degree="Degree"
     )
 
-Calculate Means
----------------
-
-Calculate means with bootstrap resampling::
-
-    mean_results = RDSmean(
-        x='age',
-        data=rds_processed,
-        var_est='tree_uni',
-        resample_n=1000
-    )
-
-For faster processing, use parallel bootstrap::
-
-    mean_results = RDSmean(
-        x='age',
-        data=rds_processed,
-        var_est='tree_uni',
-        resample_n=1000,
-        n_cores=4  # Use 4 cores for parallel processing
-    )
-
-Create Tables
--------------
-
-Generate frequency tables for categorical variables::
-
-    sex_table = RDStable(
-        x='Sex',
-        data=rds_processed,
-        var_est='tree_uni',
-        resample_n=1000
-    )
-
-    # Two-way table
-    cross_table = RDStable(
-        x='Sex',
-        y='Race',
-        data=rds_processed,
-        var_est='tree_uni',
-        resample_n=1000,
-        margins=1  # row proportions
-    )
-
-Run Regression Models
----------------------
-
-Fit linear (``RDSlm``) and logistic (``RDSglm``) regression models::
-
-    # Linear regression
-    model = RDSlm(
-        data=rds_processed,
-        formula='Income ~ Age + C(Sex) + C(Race)',
-        var_est='tree_uni',
-        resample_n=1000,
-        n_cores=4
-    )
-
-    # Logistic regression (binary outcome)
-    logit_model = RDSglm(
-        data=rds_processed,
-        formula='Employed ~ Age + C(Education)',
-        var_est='tree_uni',
-        resample_n=1000
-    )
-
-Network Visualization
----------------------
-
-Create network graphs to visualize recruitment relationships::
-
-    from RDSTools import RDSnetgraph
-
-    # Basic network graph
-    G = RDSnetgraph(
-        data=rds_processed,
-        seed_ids=['1', '2'],
-        waves=[0, 1, 2, 3],
-        layout='Spring'
-    )
-
-    # Color by demographic variable
-    G = RDSnetgraph(
-        data=rds_processed,
-        seed_ids=['1', '2'],
-        waves=[0, 1, 2],
-        layout='Spring',
-        variable='Sex'
-    )
-
-Geographic Mapping
-------------------
-
-Create interactive maps showing participant locations::
-
-    from RDSTools import RDSmap, get_available_seeds, print_map_info
-
-    # Check available data
-    print_map_info(rds_processed)
-    seeds = get_available_seeds(rds_processed)
-
-    # Create interactive map
-    map_obj = RDSmap(
-        data=rds_processed,
-        seed_ids=seeds[:2],
-        waves=[0, 1, 2, 3],
-        output_file='participant_map.html',
-        open_browser=True
+    # With custom imputation methods
+    rds_data = RDSdata(
+        data=data,
+        unique_id="ID",
+        redeemed_coupon="CouponR",
+        issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
+        degree="Degree",
+        zero_degree="median",
+        NA_degree="mean"
     )
 
