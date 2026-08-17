@@ -4,19 +4,23 @@ Estimation
 RDS Tools package has 4 estimation functions: (1) RDSmean, (2) RDStable, (3) RDSlm, (4) RDSglm. Users can control the use of weights, selection of variance estimation, as well as the number of resamples if one of the variance estimation resampling approaches is used. Note, before using the estimation functions, please make sure that you preprocess data with RDSdata function.
 
 RDSmean - Descriptive Statistics
-=================================
+--------------------------------
 
 Estimating mean with respondent driven sampling sample data. This function calculates weighted or unweighted means for either a continuous or a categorical variable. For continuous variables, it returns a single mean and standard error. For categorical variables, it returns one proportion and standard error per level. Standard errors are calculated using naive (delta-method) or resampling approaches from 'RDSboot'.
 
+.. _rdsmean-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
     RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None, na_rm=True, return_bootstrap_means=False, return_node_counts=False)
 
+.. _rdsmean-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **x**
     str. A variable of interest. Continuous variables (numeric dtypes) return a single mean and SE. Categorical variables (object, string, bool, or pandas Categorical dtypes) return one proportion and SE per level. Note that integer-coded categoricals such as ``Race=1,2,3`` are treated as numeric by default; convert them with ``data[col] = data[col].astype('category')`` before calling ``RDSmean`` to get per-category output.
@@ -45,8 +49,10 @@ Arguments
 **return_node_counts**
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
 
+.. _rdsmean-returns:
+
 Returns
--------
+~~~~~~~
 
 **RDSResult or tuple**
     An RDSResult object containing the following elements:
@@ -81,8 +87,10 @@ Returns
     When return_bootstrap_means=True and return_node_counts=True:
         Returns (RDSResult, bootstrap_estimates_list, node_counts_list)
 
+.. _rdsmean-notes:
+
 Notes
------
+~~~~~
 The RDSResult object is a pandas DataFrame subclass that:
     - Retains all DataFrame functionality for analysis
     - Has custom print formatting for clean display
@@ -92,8 +100,10 @@ For categorical variables, the reported "Mean" for each level is the estimated p
 
 Integer-coded categorical variables (such as ``Race=1,2,3``) are treated as numeric by default and will produce a single mean rather than per-category proportions. To obtain per-category output, convert the column with ``data[col] = data[col].astype('category')`` before calling ``RDSmean``.
 
+.. _rdsmean-examples:
+
 Examples
---------
+~~~~~~~~
 
 .. code-block:: python
 
@@ -152,19 +162,23 @@ Examples
     )
 
 RDStable - Contingency Tables
-==============================
+-----------------------------
 
 Estimating one and two-way tables with respondent driven sampling sample data. One-way tables are constructed by specifying a categorical variable for x argument only. Two-way tables are constructed by specifying two categorical variables for x and y arguments. Standard errors of proportions are calculated using naive or resampling approaches from 'RDSboot'.
 
+.. _rdstable-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
     RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, margins=3, n_cores=None, return_bootstrap_tables=False, return_node_counts=False)
 
+.. _rdstable-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **x**
     str. Column name; For a 1-way table, specify one categorical variable. By default the function returns a 1-way table.
@@ -196,8 +210,10 @@ Arguments
 **return_node_counts**
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
 
+.. _rdstable-returns:
+
 Returns
--------
+~~~~~~~
 
 **RDSTableResult or tuple**
     An RDSTableResult object containing the following elements:
@@ -235,16 +251,20 @@ Returns
     When return_bootstrap_tables=True and return_node_counts=True:
         Returns (RDSTableResult, bootstrap_tables_list, node_counts_list)
 
+.. _rdstable-notes:
+
 Notes
------
+~~~~~
 The RDSTableResult object is a custom class that:
     - Provides formatted display of contingency tables
     - Includes cell counts, proportions, and standard errors
     - Supports different margin calculations (row, column, cell)
     - Provides access to bootstrap tables and node counts
 
+.. _rdstable-examples:
+
 Examples
---------
+~~~~~~~~
 
 .. code-block:: python
 
@@ -284,19 +304,23 @@ Examples
     )
 
 RDSlm - Linear Regression
-=========================
+-------------------------
 
 Linear Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the lm function in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The dependent variable must be numeric; for a binary outcome use RDSglm.
 
+.. _rdslm-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
     RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
 
+.. _rdslm-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **data**
     pandas.DataFrame. The output DataFrame from RDSdata.
@@ -329,8 +353,10 @@ Arguments
 
     The residual bootstrap is useful when a categorical predictor has enough missing cases that some of its levels fail to appear in a case resample.
 
+.. _rdslm-returns:
+
 Returns
--------
+~~~~~~~
 
 **RDSRegressionResult or tuple**
     An RDSRegressionResult object. ``print(result)`` renders the full summary; the values
@@ -400,8 +426,10 @@ Returns
     instead: the result, then the bootstrap estimates, then the node counts, including
     only the ones requested.
 
+.. _rdslm-notes:
+
 Notes
------
+~~~~~
 The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
 
 'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
@@ -411,8 +439,10 @@ In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampl
 'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
 
 
+.. _rdslm-reporting-resampled-results:
+
 Reporting resampled results
----------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Two things to know when ``var_est`` is a resampling method.
 
@@ -420,8 +450,10 @@ Two things to know when ``var_est`` is a resampling method.
 
 **Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``n_Dropped`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
 
+.. _rdslm-examples:
+
 Examples
---------
+~~~~~~~~
 
 .. code-block:: python
 
@@ -457,19 +489,23 @@ Examples
 
 
 RDSglm - Logistic Regression
-============================
+----------------------------
 
 Logistic Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the glm function (family = binomial) in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The dependent variable must be binary; for a numeric (continuous) outcome use RDSlm.
 
+.. _rdsglm-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
     RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
 
+.. _rdsglm-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **data**
     pandas.DataFrame. The output DataFrame from RDSdata.
@@ -505,12 +541,14 @@ Arguments
     The residual bootstrap is useful when a categorical predictor has enough missing cases that some of its levels fail to appear in a case resample.
 
 Outcome coding
---------------
+~~~~~~~~~~~~~~
 
 A two-level response is recoded to an explicit 0/1 column before fitting, using a single predictable convention: the alphabetically-first level becomes 0 (baseline / reference) and the second becomes 1 (success). The model therefore estimates the log-odds of the success level relative to the baseline, and the output states the direction explicitly (e.g., ``Coefficients: log-odds of M vs. reference F``). A response already supplied as numeric 0/1 is left as coded (success = 1, baseline = 0).
 
+.. _rdsglm-returns:
+
 Returns
--------
+~~~~~~~
 
 **RDSRegressionResult or tuple**
     An RDSRegressionResult object. ``print(result)`` renders the full summary; the values
@@ -583,8 +621,10 @@ Returns
     instead: the result, then the bootstrap estimates, then the node counts, including
     only the ones requested.
 
+.. _rdsglm-notes:
+
 Notes
------
+~~~~~
 The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
 
 'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
@@ -594,8 +634,10 @@ In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampl
 'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
 
 
+.. _rdsglm-reporting-resampled-results:
+
 Reporting resampled results
----------------------------
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Two things to know when ``var_est`` is a resampling method.
 
@@ -603,8 +645,10 @@ Two things to know when ``var_est`` is a resampling method.
 
 **Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``n_Dropped`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
 
+.. _rdsglm-examples:
+
 Examples
---------
+~~~~~~~~
 
 .. code-block:: python
 
@@ -620,7 +664,7 @@ Examples
     )
 
 References
-==========
+----------
 
 Davison, A. C., & Hinkley, D. V. (1997). *Bootstrap methods and their application*. Cambridge University Press.
 

@@ -19,75 +19,6 @@ Contents
    performance
    examples
 
-Installation
-------------
-
-.. code-block:: bash
-
-    cd RDSTools
-    pip install .
-
-For development:
-
-.. code-block:: bash
-
-    pip install -e .
-
-Quick Start
------------
-
-.. code-block:: python
-
-    from RDSTools import load_toy_data
-    from RDSTools import RDSdata, RDSmean, RDStable, RDSlm
-
-    # Load the included example dataset
-    toy_data = load_toy_data()
-
-    # Process RDS data
-    # Or load your own data:
-    # import pandas as pd
-    # data = pd.read_csv("survey_data.csv")
-    rds_data = RDSdata(
-        data=toy_data,
-        unique_id="ID",
-        redeemed_coupon="CouponR",
-        issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
-        degree="Degree"
-    )
-
-    # Calculate means with bootstrap variance
-    result = RDSmean(
-        x='Age',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        resample_n=1000,
-        n_cores=4  # parallel processing
-    )
-    print(result)
-
-    # Create frequency tables
-    table = RDStable(
-        x='Sex',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        resample_n=1000
-    )
-    print(table)
-
-    # Fit regression models
-    model = RDSlm(
-        data=rds_data,
-        formula='Income ~ Age + C(Sex) + C(Race)',
-        weight='WEIGHT',
-        var_est='tree_uni',
-        resample_n=1000,
-        n_cores=4
-    )
-    print(model)
-
 Key Features
 ------------
 
@@ -120,10 +51,8 @@ Key Features
     - Optimized algorithms for large datasets
 
 Indices and Tables
-==================
+------------------
 
 * :ref:`genindex`
 * :ref:`modindex`
 * :ref:`search`
-
-

@@ -15,20 +15,24 @@ In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampl
 
 
 RDSboot - Standard Bootstrap
-=============================
+----------------------------
 
 Bootstrap Resampling for Respondent Driven Sampling (RDS). This function performs resampling RDS sample data by bootstrapping edges in recruitment trees or bootstrapping recruitment chains as a whole.
 
 
+.. _rdsboot-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
     RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_n)
 
+.. _rdsboot-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **data**
     pd.DataFrame. The input DataFrame containing RDS data.
@@ -51,8 +55,10 @@ Arguments
 **resample_n**
     int. Specifies the number of resamples.
 
+.. _rdsboot-returns:
+
 Returns
--------
+~~~~~~~
 
 **pd.DataFrame**
     Returns a data frame consisting of the following elements:
@@ -60,8 +66,10 @@ Returns
     * **RESPONDENT_ID**: A variable indicating respondent ID
     * **RESAMPLE.N**: An indicator variable for each resample iteration
 
+.. _rdsboot-example:
+
 Example
--------
+~~~~~~~
 
 .. code-block:: python
 
@@ -79,7 +87,7 @@ Example
     )
 
 RDSBootOptimizedParallel - Parallel Bootstrap
-==============================================
+---------------------------------------------
 
 Parallelized Bootstrap Resampling for Respondent Driven Sampling (RDS). This function performs resampling RDS sample data by bootstrapping edges in recruitment trees or bootstrapping recruitment chains as a whole with parallel processing.
 
@@ -87,15 +95,19 @@ Combines:
 1. Dictionary-based lookups for 1.2-1.6x speedup
 2. Multi-core parallelization
 
+.. _rdsbootoptimizedparallel-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
     RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_n, n_cores=2)
 
+.. _rdsbootoptimizedparallel-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **data**
     pd.DataFrame. The input DataFrame containing RDS data.
@@ -121,8 +133,10 @@ Arguments
 **n_cores**
     int, optional. Number of cores to use for parallel processing. If None, uses all available cores. Default is 2.
 
+.. _rdsbootoptimizedparallel-returns:
+
 Returns
--------
+~~~~~~~
 
 **pd.DataFrame**
     Returns a data frame consisting of the following elements:
@@ -130,8 +144,10 @@ Returns
     * **RESPONDENT_ID**: A variable indicating respondent ID
     * **RESAMPLE.N**: An indicator variable for each resample iteration
 
+.. _rdsbootoptimizedparallel-example:
+
 Example
--------
+~~~~~~~
 
 .. code-block:: python
 
@@ -151,7 +167,7 @@ Example
 
 
 Working with Results
-====================
+--------------------
 
 The bootstrap results can be merged with the original data to examine resampled characteristics:
 
@@ -171,7 +187,7 @@ The bootstrap results can be merged with the original data to examine resampled 
     print(f"Bootstrap seeds: {merged['SEED'].sum()}")
 
 Performance Considerations
-==========================
+--------------------------
 
 For large datasets or high numbers of resamples, consider using the parallel version:
 

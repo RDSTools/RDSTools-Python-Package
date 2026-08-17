@@ -395,7 +395,7 @@ The parallel bootstrap provides significant speedups:
      - 10.0x
 
 Complete Analysis Pipeline
----------------------------
+--------------------------
 
 Here's a complete pipeline from data loading to final results::
 

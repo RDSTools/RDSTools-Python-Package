@@ -1,5 +1,5 @@
 Performance Enhancement
-======================
+=======================
 
 The package includes parallel processing for bootstrap methods. Unidirectional and bidirectional bootstrap sampling methods are the methods that benefit the most from parallel processing.
 

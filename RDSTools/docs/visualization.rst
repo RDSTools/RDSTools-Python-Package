@@ -4,12 +4,14 @@ Visualization
 The RDS Tools package supports visualization of respondents' networks and the geographic distribution of recruitment waves starting from seeds. Users can generate network plots to examine recruitment chains overall and by some characteristic, as well as geographic maps that display participant locations and the spread of recruitment over time or across regions. These visualizations aid in understanding the structure of chains and the geographic reach of RDS studies.
 
 RDSnetgraph - Recruitment Network Visualization
-===============================================
+-----------------------------------------------
 
 The RDSnetgraph function creates network visualizations showing recruitment relationships between participants. This function supports multiple layout algorithms and customization options for coloring nodes by demographic variables.
 
+.. _rdsnetgraph-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
@@ -18,8 +20,10 @@ Usage
                 nonseed_color='#FF8C00', edge_width=1.5, label_size=14,
                 layout='Spring', figsize=(14, 12), show_plot=True, save_path=None)
 
+.. _rdsnetgraph-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **data**
     pandas.DataFrame. The output from RDSdata function containing preprocessed RDS data with recruitment relationships.
@@ -92,14 +96,18 @@ Arguments
 **save_path**
     str, optional. File path to save the network graph image. Supports common image formats (.png, .pdf, .svg, .jpg). If None, the graph is not saved to file. Default is None.
 
+.. _rdsnetgraph-returns:
+
 Returns
--------
+~~~~~~~
 
 **Graph object**
     Returns either an igraph.Graph object (for Spring, Circular, Kamada-Kawai, Grid, Star, Random layouts) or a networkx.DiGraph object (for Tree layout). The returned graph object contains all nodes, edges, and attributes and can be further manipulated or analyzed.
 
+.. _rdsnetgraph-examples:
+
 Examples
---------
+~~~~~~~~
 
 .. code-block:: python
 
@@ -168,7 +176,7 @@ Examples
     )
 
 Color Customization for Network Graphs
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 When using the ``variable`` parameter to color nodes by categories:
 
@@ -192,12 +200,14 @@ When using the ``variable`` parameter to color nodes by categories:
     - To check category order: ``sorted(data[variable].dropna().unique())``
 
 RDSmap - Geographic Distribution Mapping
-=========================================
+----------------------------------------
 
 When longitude and latitude are available, users can plot distribution of recruitment overall or for each wave. The RDSmap function allows explicit control of the number of waves and seeds in the plot. If waves are not specified, all available waves are automatically included.
 
+.. _rdsmap-usage:
+
 Usage
------
+~~~~~
 
 .. code-block:: python
 
@@ -206,8 +216,10 @@ Usage
            line_dashArray=None, output_file='participant_map.html', zoom_start=5,
            open_browser=False)
 
+.. _rdsmap-arguments:
+
 Arguments
----------
+~~~~~~~~~
 
 **data**
     pandas.DataFrame. The output from RDSdata function containing preprocessed RDS data with latitude and longitude coordinates per respondent.
@@ -254,8 +266,10 @@ Arguments
 **open_browser**
     bool, optional. If True, automatically opens the generated map in the default web browser after creation. If False, the map is saved but not opened. Default is False.
 
+.. _rdsmap-returns:
+
 Returns
--------
+~~~~~~~
 
 **folium.Map**
     A Folium map object containing the interactive visualization. The map shows:
@@ -267,13 +281,15 @@ Returns
     * A legend showing seed and recruit marker types
 
 Raises
-------
+~~~~~~
 
 **ValueError**
     If seed_ids or waves lists are empty, if coordinate columns are not found in the data, or if no valid coordinates are found.
 
+.. _rdsmap-examples:
+
 Examples
---------
+~~~~~~~~
 
 .. code-block:: python
 
@@ -350,7 +366,7 @@ Examples
     )
 
 Helper Functions
-----------------
+~~~~~~~~~~~~~~~~
 
 **get_available_seeds(data)**
     Get list of available seed IDs from RDS data.
@@ -377,3 +393,4 @@ Helper Functions
         - data (pandas.DataFrame): RDS data processed by RDSdata function
         - lat (str): Name of latitude column to check
         - long (str): Name of longitude column to check
+
