@@ -50,7 +50,7 @@ Returns
 
     * **ID** (str): Renamed unique_id
     * **R_CP** (str): Renamed redeemed coupon ID
-    * **T_CP1 - T_CPn** (str): Renamed issued_coupon
+    * **T_CP1 - T_CPn** (str): Renamed issued_coupons
     * **DEGREE** (original type): Original degree variable
     * **DEGREE_IMP** (float): Degree variable with missing 0 and/or missing values treated
     * **WEIGHT** (float): Weight variable calculated as 1/DEGREE_IMP
@@ -89,4 +89,3 @@ Example
         zero_degree="median",
         NA_degree="mean"
     )
-

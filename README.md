@@ -690,6 +690,13 @@ If you encounter any problems or have suggestions for improvements, please open 
 
 ## Changelog
 
+### Version 0.1.10
+- Fixed package imports so `import RDSTools` works when installed via pip (internal module imports are now relative)
+- Removed the forced matplotlib backend — plotting now works in headless environments like Google Colab and servers, and still opens interactive windows on desktop
+- Replaced the deprecated `pkg_resources` with `importlib.resources` for loading the bundled toy dataset
+- Toy-data loading at import no longer fails the whole import if the CSV is missing or unreadable
+- Corrected `issued_coupon` to `issued_coupons` in docstring examples
+
 ### Version 0.1.7
 - Split regression into `RDSlm` (linear) and `RDSglm` (logistic), mirroring R's lm/glm
 - `RDSlm` now raises on a binary/categorical outcome (use `RDSglm`); `RDSglm` raises on a numeric/continuous outcome (use `RDSlm`)

@@ -4,8 +4,8 @@ import warnings
 import patsy
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
-from bootstrap import RDSboot
-from parallel_bootstrap import RDSBootOptimizedParallel
+from .bootstrap import RDSboot
+from .parallel_bootstrap import RDSBootOptimizedParallel
 from scipy import stats
 from scipy.special import expit
 

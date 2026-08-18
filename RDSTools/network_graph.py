@@ -3,7 +3,6 @@ Network graph visualization for RDS data
 """
 import pandas as pd
 import matplotlib
-matplotlib.use('TkAgg')  # For saving to files
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
 import matplotlib.colors as mcolors
@@ -534,7 +533,7 @@ def RDSnetgraph(
     >>> rds_data = RDSdata(data = data,
     ...                     unique_id = "ID",
     ...                     redeemed_coupon = "CouponR",
-    ...                     issued_coupon = ["Coupon1", "Coupon2", "Coupon3"],
+    ...                     issued_coupons = ["Coupon1", "Coupon2", "Coupon3"],
     ...                     degree = "Degree")
     >>>
     >>> # Check available seeds and waves

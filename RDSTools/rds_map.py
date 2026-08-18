@@ -176,7 +176,7 @@ def RDSmap(
     >>> rds_data = RDSdata(data = RDSToolsToyData,
     ...                     unique_id = "ID",
     ...                     redeemed_coupon = "CouponR",
-    ...                     issued_coupon = ["Coupon1", "Coupon2", "Coupon3"],
+    ...                     issued_coupons = ["Coupon1", "Coupon2", "Coupon3"],
     ...                     degree = "Degree")
     >>>
     >>> # Method 1: Simple example with all available waves (default)

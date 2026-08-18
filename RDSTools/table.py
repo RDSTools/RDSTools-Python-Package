@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
-from bootstrap import RDSboot
-from parallel_bootstrap import RDSBootOptimizedParallel
+from .bootstrap import RDSboot
+from .parallel_bootstrap import RDSBootOptimizedParallel
 
 
 class RDSTableResult:
@@ -409,7 +409,7 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
     rds_data = RDSdata(data = data,
                       unique_id = "ID",
                       redeemed_coupon = "CouponR",
-                       issued_coupon = ["Coupon1",
+                       issued_coupons = ["Coupon1",
                                         "Coupon2",
                                         "Coupon3"],
                       degree = "Degree")

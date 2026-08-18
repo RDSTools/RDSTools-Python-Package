@@ -52,7 +52,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
     rds_data = RDSdata(data = data,
                       unique_id = "ID",
                       redeemed_coupon = "CouponR",
-                       issued_coupon = ["Coupon1",
+                       issued_coupons = ["Coupon1",
                                         "Coupon2",
                                         "Coupon3"],
                       degree = "Degree")
@@ -415,7 +415,7 @@ data = pd.read_csv("your_data.csv")
 rds_data = RDSdata(data=data,
                    unique_id="ID",
                    redeemed_coupon="CouponR",
-                   issued_coupon=["Coupon1", "Coupon2", "Coupon3"],
+                   issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
                    degree="Degree")
 
 # Run bootstrap with column names

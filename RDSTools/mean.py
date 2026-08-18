@@ -492,14 +492,14 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
     # =========================================================================
     # Run the bootstrap once (same call regardless of weight/type)
     if n_cores is not None:
-        from parallel_bootstrap import RDSBootOptimizedParallel
+        from .parallel_bootstrap import RDSBootOptimizedParallel
         boot_out = RDSBootOptimizedParallel(
             data=data, respondent_id_col='ID', seed_id_col='S_ID',
             seed_col='SEED', recruiter_id_col='R_ID',
             type=var_est, resample_n=resample_n, n_cores=n_cores,
         )
     else:
-        from bootstrap import RDSboot
+        from .bootstrap import RDSboot
         boot_out = RDSboot(
             data=data, respondent_id_col='ID', seed_id_col='S_ID',
             seed_col='SEED', recruiter_id_col='R_ID',
