@@ -487,29 +487,37 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
 
 # Helper functions for one-way tables
 def compute_naive_one_way(variable, data, weight, x):
-    """Compute proportions and SEs for one-way table using naive method.
-    Counts and proportions are always from unweighted data.
-    Weights only affect SE calculation."""
+    """Compute proportions and SEs for a one-way table using the naive (delta) method.
 
-    # Calculate proportions from UNWEIGHTED data (excluding NAs)
+    Raw counts ("n") are always the unweighted category counts. Proportions are
+    unweighted (count / n) when weight is None, and weighted
+    (sum of weights in category / total weight) when a weight column is given.
+    The weight also enters the SE calculation."""
+
+    # Raw counts are ALWAYS unweighted (this is what gets displayed as "n")
     counts = data[variable].value_counts()
     n_analysis = data[variable].dropna().shape[0]
-    proportions = counts / n_analysis
 
-    # Calculate SEs based on weight
     if weight is None:
-        # Unweighted SE
-        se = np.sqrt(proportions * (1 - proportions) / n_analysis)
+        # Unweighted proportions = count / n
+        proportions = counts / n_analysis
+        # Mirrors R naive_unw_one_var_est: sqrt(p*(1-p)/(n-1))
+        se = np.sqrt(proportions * (1 - proportions) / (n_analysis - 1))
     else:
-        # Weighted SE calculation
-        se = pd.Series(index=proportions.index)
+        # Weighted proportions = sum(weights in category) / sum(all weights)
+        # Mirrors R: colSums(dummy * w) / sum(colSums(dummy * w))
+        wsum = data.groupby(variable)[weight].sum().reindex(counts.index)
+        proportions = wsum / wsum.sum()
+
+        # Weighted SE, using the WEIGHTED proportion as p
+        # Mirrors R: sqrt( sum(w^2 * (indicator - p)^2) / sum(w)^2 )
+        se = pd.Series(index=proportions.index, dtype=float)
         total_weight = data[weight].sum()
         for val in proportions.index:
             mask = (data[variable] == val).astype(int)
             p_i = proportions[val]
             weights = data[weight] / total_weight
-            se_i = np.sqrt(np.sum(weights ** 2 * (mask - p_i) ** 2))
-            se[val] = se_i
+            se[val] = np.sqrt(np.sum(weights ** 2 * (mask - p_i) ** 2))
 
     # Create results DataFrame
     results_df = pd.DataFrame({
@@ -530,14 +538,22 @@ def compute_naive_one_way(variable, data, weight, x):
 
 def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cores, x,
                               return_bootstrap_tables=False, return_node_counts=False):
-    """Compute proportions and SEs for one-way table using bootstrap methods.
-    Counts and proportions are always from unweighted data.
-    Weights only affect SE calculation."""
+    """Compute proportions and SEs for a one-way table using bootstrap methods.
 
-    # STEP 1: Calculate proportions from UNWEIGHTED original data (excluding NAs)
+    Raw counts ("n") are always the unweighted category counts. The point-estimate
+    proportions and each resample's proportions are unweighted when weight is None
+    and weighted (sum of weights / total weight) when a weight column is given.
+    SEs are the sample standard deviation (ddof=1) across resamples."""
+
+    # STEP 1: Point-estimate proportions from the ORIGINAL data.
+    # Counts stay unweighted; proportions are weighted iff a weight is given.
     original_counts = data[variable].value_counts()
     n_analysis = data[variable].dropna().shape[0]
-    proportions = original_counts / n_analysis
+    if weight is None:
+        proportions = original_counts / n_analysis
+    else:
+        wsum = data.groupby(variable)[weight].sum().reindex(original_counts.index)
+        proportions = wsum / wsum.sum()
 
     # STEP 2: Generate bootstrap samples
     if n_cores is not None:
@@ -572,12 +588,17 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
         try:
             sample = merged[merged['RESAMPLE.N'] == i]
 
-            # Always use UNWEIGHTED proportions for bootstrap
+            # Proportions per resample: weighted iff a weight is given.
+            # Mirrors R: xtabs(weight ~ var, resample) / sum(...)
             if len(sample) > 0:
-                counts = sample[variable].value_counts()
-                props = counts / len(sample)
+                if weight is None:
+                    counts = sample[variable].value_counts()
+                    props = counts / len(sample)
+                else:
+                    wsum = sample.groupby(variable)[weight].sum()
+                    props = wsum / wsum.sum()
             else:
-                props = pd.Series()
+                props = pd.Series(dtype=float)
 
             props = props.reindex(proportions.index, fill_value=0)
             bootstrap_props.append(props)
@@ -591,8 +612,9 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
     se = pd.Series(index=proportions.index)
     for val in proportions.index:
         values = [float(p[val]) for p in bootstrap_props if pd.notna(p[val])]
-        if len(values) > 0:
-            se[val] = np.std(values)
+        if len(values) > 1:
+            # Mirrors R sd(): sample standard deviation (ddof=1)
+            se[val] = np.std(values, ddof=1)
         else:
             se[val] = 0.0
 
@@ -626,41 +648,42 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
 
 # Helper functions for two-way tables
 def compute_naive_two_way(var1, var2, data, weight, margins, x):
-    """Compute proportions and SEs for two-way table using naive method.
-    Counts and proportions are always from unweighted data.
-    Weights only affect SE calculation."""
+    """Compute proportions and SEs for a two-way table using the naive (delta) method.
 
-    # Create UNWEIGHTED cross-tabulation
+    Cell counts are always the unweighted cross-tabulation. Proportions follow
+    `margins` (1=row, 2=column, 3=cell): unweighted when weight is None, and
+    weighted (built from summed weights) when a weight column is given.
+    The weight also enters the SE calculation."""
+
+    # UNWEIGHTED cross-tabulation -> always used for the displayed "n" counts
     cross_tab = pd.crosstab(data[var1], data[var2])
 
-    # Calculate proportions from UNWEIGHTED data based on margins
+    # Base table for PROPORTIONS: unweighted counts, or summed weights if weighted
+    if weight is None:
+        base = cross_tab
+    else:
+        base = pd.crosstab(data[var1], data[var2], values=data[weight], aggfunc='sum')
+        base = base.reindex(index=cross_tab.index, columns=cross_tab.columns).fillna(0)
+
+    # Calculate proportions based on margins
     if margins == 3:  # Cell proportions
-        prop_table = cross_tab / cross_tab.sum().sum()
+        prop_table = base / base.sum().sum()
     elif margins == 1:  # Row proportions
-        prop_table = cross_tab.div(cross_tab.sum(axis=1), axis=0)
+        prop_table = base.div(base.sum(axis=1), axis=0)
     elif margins == 2:  # Column proportions
-        prop_table = cross_tab.div(cross_tab.sum(axis=0), axis=1)
+        prop_table = base.div(base.sum(axis=0), axis=1)
 
     # Calculate SEs (n excludes rows where either var1 or var2 is NA)
     n = data[[var1, var2]].dropna().shape[0]
     se_table = pd.DataFrame(0.0, index=prop_table.index, columns=prop_table.columns)
 
     if weight is None:
-        # Unweighted SEs
+        # Unweighted SEs. Mirrors R naive_unw_two_var_est: the denominator is the
+        # GLOBAL (n-1) for every margin, using the appropriate margin's proportion p.
         for i in prop_table.index:
             for j in prop_table.columns:
                 p = prop_table.loc[i, j]
-
-                if margins == 3:
-                    se = np.sqrt(p * (1 - p) / n)
-                elif margins == 1:
-                    n_i = cross_tab.loc[i].sum()
-                    se = np.sqrt(p * (1 - p) / n_i)
-                elif margins == 2:
-                    n_j = cross_tab[j].sum()
-                    se = np.sqrt(p * (1 - p) / n_j)
-
-                se_table.loc[i, j] = se
+                se_table.loc[i, j] = np.sqrt(p * (1 - p) / (n - 1))
     else:
         # Weighted SEs
         total_weight = data[weight].sum()
@@ -709,21 +732,32 @@ def compute_naive_two_way(var1, var2, data, weight, margins, x):
 
 def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, margins, n_cores, x,
                               return_bootstrap_tables=False, return_node_counts=False):
-    """Compute proportions and SEs for two-way table using bootstrap methods.
-    Counts and proportions are always from unweighted data.
-    Weights only affect SE calculation."""
+    """Compute proportions and SEs for a two-way table using bootstrap methods.
 
-    # STEP 1: Calculate from UNWEIGHTED original data (excluding NAs)
+    Cell counts are always the unweighted cross-tabulation. The point-estimate
+    proportions and each resample's proportions follow `margins` (1=row, 2=column,
+    3=cell): unweighted when weight is None and weighted (built from summed weights)
+    when a weight column is given. SEs are the sample standard deviation (ddof=1)
+    across resamples."""
+
+    # STEP 1: Point estimate. Counts (original_cross_tab) are always unweighted;
+    # proportions are weighted iff a weight is given.
     original_cross_tab = pd.crosstab(data[var1], data[var2])
     n_analysis = data[[var1, var2]].dropna().shape[0]
 
-    # Calculate proportions from UNWEIGHTED data
+    if weight is None:
+        base = original_cross_tab
+    else:
+        base = pd.crosstab(data[var1], data[var2], values=data[weight], aggfunc='sum')
+        base = base.reindex(index=original_cross_tab.index,
+                            columns=original_cross_tab.columns).fillna(0)
+
     if margins == 3:
-        prop_table = original_cross_tab / original_cross_tab.sum().sum()
+        prop_table = base / base.sum().sum()
     elif margins == 1:
-        prop_table = original_cross_tab.div(original_cross_tab.sum(axis=1), axis=0)
+        prop_table = base.div(base.sum(axis=1), axis=0)
     elif margins == 2:
-        prop_table = original_cross_tab.div(original_cross_tab.sum(axis=0), axis=1)
+        prop_table = base.div(base.sum(axis=0), axis=1)
 
     # STEP 2: Generate bootstrap samples
     if n_cores is not None:
@@ -761,8 +795,12 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
             if len(sample) == 0:
                 sample_props = pd.DataFrame(0.0, index=prop_table.index, columns=prop_table.columns)
             else:
-                # Always use UNWEIGHTED cross-tab
-                sample_tab = pd.crosstab(sample[var1], sample[var2])
+                # Base per resample: unweighted counts, or summed weights if weighted
+                if weight is None:
+                    sample_tab = pd.crosstab(sample[var1], sample[var2])
+                else:
+                    sample_tab = pd.crosstab(sample[var1], sample[var2],
+                                             values=sample[weight], aggfunc='sum')
                 sample_tab = sample_tab.reindex(index=original_cross_tab.index, columns=original_cross_tab.columns,
                                                 fill_value=0)
 
@@ -790,8 +828,9 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
     for i in prop_table.index:
         for j in prop_table.columns:
             values = [float(tab.loc[i, j]) for tab in bootstrap_tables if pd.notna(tab.loc[i, j])]
-            if len(values) > 0:
-                se_table.loc[i, j] = np.std(values)
+            if len(values) > 1:
+                # Mirrors R sd(): sample standard deviation (ddof=1)
+                se_table.loc[i, j] = np.std(values, ddof=1)
             else:
                 se_table.loc[i, j] = 0.0
 

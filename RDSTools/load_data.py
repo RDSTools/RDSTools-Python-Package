@@ -3,8 +3,31 @@ Utility functions for loading example datasets.
 """
 
 import pandas as pd
-import os
 from pathlib import Path
+
+
+def _find_csv():
+    """
+    Locate RDSToolsToyData.csv, whether running from source or installed.
+
+    Returns the path as a string, or None if it cannot be found.
+    """
+    # 1. Look next to this module (works for source checkouts and most installs)
+    local = Path(__file__).parent / 'RDSToolsToyData.csv'
+    if local.exists():
+        return str(local)
+
+    # 2. Fall back to importlib.resources for installed packages
+    #    (modern replacement for the deprecated pkg_resources)
+    try:
+        from importlib.resources import files
+        resource = files(__package__).joinpath('RDSToolsToyData.csv')
+        if resource.is_file():
+            return str(resource)
+    except Exception:
+        pass
+
+    return None
 
 
 def load_toy_data():
@@ -41,26 +64,13 @@ def load_toy_data():
     ...     degree="Degree"
     ... )
     """
-    # Get the directory where this module is located
-    current_dir = Path(__file__).parent
-
-    # Look for the CSV file in the same directory
-    csv_path = current_dir / 'RDSToolsToyData.csv'
-
-    if csv_path.exists():
-        return pd.read_csv(csv_path)
-    else:
-        # Try to use pkg_resources for installed packages
-        try:
-            import pkg_resources
-            data_path = pkg_resources.resource_filename(__name__, 'RDSToolsToyData.csv')
-            return pd.read_csv(data_path)
-        except Exception as e:
-            raise FileNotFoundError(
-                f"Could not find RDSToolsToyData.csv. "
-                f"Make sure the CSV file is in the same directory as the RDSTools modules. "
-                f"Looked in: {csv_path}"
-            ) from e
+    csv_path = _find_csv()
+    if csv_path is None:
+        raise FileNotFoundError(
+            "Could not find RDSToolsToyData.csv. "
+            "Make sure the CSV file is packaged with RDSTools."
+        )
+    return pd.read_csv(csv_path)
 
 
 def get_toy_data_path():
@@ -82,26 +92,21 @@ def get_toy_data_path():
     >>> print(f"Toy data located at: {path}")
     >>> data = pd.read_csv(path)
     """
-    current_dir = Path(__file__).parent
-    csv_path = current_dir / 'RDSToolsToyData.csv'
-
-    if csv_path.exists():
-        return str(csv_path)
-    else:
-        try:
-            import pkg_resources
-            return pkg_resources.resource_filename(__name__, 'RDSToolsToyData.csv')
-        except Exception as e:
-            raise FileNotFoundError(
-                f"Could not find RDSToolsToyData.csv. "
-                f"Make sure the CSV file is in the same directory as the RDSTools modules."
-            ) from e
+    csv_path = _find_csv()
+    if csv_path is None:
+        raise FileNotFoundError(
+            "Could not find RDSToolsToyData.csv. "
+            "Make sure the CSV file is packaged with RDSTools."
+        )
+    return csv_path
 
 
-# For backwards compatibility with variable-style access
+# For backwards compatibility with variable-style access.
+# Loaded at import time; if anything goes wrong (missing or unreadable CSV),
+# fall back to None rather than breaking `import RDSTools`.
 try:
     RDSToolsToyData = load_toy_data()
-except FileNotFoundError:
-    # If file isn't available at import time, that's ok
-    # User can still call load_toy_data() function later
+except Exception:
+    # File missing, unreadable, or malformed at import time is non-fatal.
+    # Users can still call load_toy_data() explicitly to get a clear error.
     RDSToolsToyData = None

@@ -690,6 +690,13 @@ If you encounter any problems or have suggestions for improvements, please open 
 
 ## Changelog
 
+### Version 0.1.11
+- `RDStable` now reports weighted proportions when a `weight` is supplied (counts stay unweighted)
+- `RDStable` naive SEs match R (`n-1`; global `n` per margin for two-way); bootstrap SEs use sample SD (`ddof=1`)
+- `RDSdata` preserves the original degree column under its input name, with its native dtype
+- `RDSdata` raises a `ValueError` when an input column name collides with a generated column
+- `RDSnetgraph` gains a `show_labels` argument (default `True`) to hide node ID labels
+
 ### Version 0.1.10
 - Fixed package imports so `import RDSTools` works when installed via pip (internal module imports are now relative)
 - Removed the forced matplotlib backend — plotting now works in headless environments like Google Colab and servers, and still opens interactive windows on desktop

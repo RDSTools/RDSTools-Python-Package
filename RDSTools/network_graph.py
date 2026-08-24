@@ -28,12 +28,17 @@ def contrasting_label_color(face_color):
     return 'white' if luminance < 0.5 else 'black'
 
 
-def draw_labels_by_contrast(G, pos, ax, node_colors, font_size=12):
+def draw_labels_by_contrast(G, pos, ax, node_colors, font_size=12, show_labels=True):
     """Draw node labels, choosing per-node text colour for readability.
 
     networkx applies a single `font_color` to every label, so labels are drawn here in
     groups -- one group per required text colour -- instead of via nx.draw(with_labels=True).
+
+    When `show_labels` is False no labels are drawn at all.
     """
+    if not show_labels:
+        return
+
     nodes = list(G.nodes())
     groups = {}
     for node, face in zip(nodes, node_colors):
@@ -421,6 +426,7 @@ def RDSnetgraph(
         nonseed_color: str = "#FF8C00",
         edge_width: float = 1.5,
         label_size: int = 14,
+        show_labels: bool = True,
         layout: Literal["Spring", "Circular", "Kamada-Kawai", "Grid", "Star", "Random", "Tree"] = "Spring",
         figsize: tuple = (14, 12),
         show_plot: bool = True,
@@ -471,6 +477,11 @@ def RDSnetgraph(
     label_size : int, default 14
         Font size of the node ID labels, in points. Applies to every layout.
         Reduce it on dense recruitment chains where labels overlap.
+    show_labels : bool, default True
+        Whether to draw the node ID labels. True (the default) shows a label on
+        every node; set to False to hide all node labels, which can declutter
+        large or dense recruitment chains. When False, the ``label_size`` value
+        is ignored. Applies to every layout.
     layout : str, default "Spring"
         Graph layout algorithm. Options:
         - "Spring" (default, Fruchterman-Reingold spring/force-directed layout, igraph)
@@ -618,20 +629,20 @@ def RDSnetgraph(
         return _create_networkx_tree(
             root_nodes, filtered_data, seed_ids, waves, variable, color_mapping,
             vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, label_size,
-            title, figsize, show_plot, save_path
+            title, figsize, show_plot, save_path, show_labels
         )
     else:
         # All other layouts use igraph
         return _create_igraph_network(
             root_nodes, filtered_data, seed_ids, waves, layout, variable, color_mapping,
             vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width, label_size,
-            title, figsize, show_plot, save_path
+            title, figsize, show_plot, save_path, show_labels
         )
 
 
 def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mapping,
                           vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width,
-                          label_size, title, figsize, show_plot, save_path):
+                          label_size, title, figsize, show_plot, save_path, show_labels=True):
     """Create NetworkX tree layout graph (pure-Python hierarchical layout, no pygraphviz)"""
     G = create_networkx_graph(root_nodes, df)
 
@@ -664,10 +675,12 @@ def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mappi
     # Handle coloring
     if variable and color_mapping:
         _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
-                                vertex_size, vertex_size_seed, edge_width, label_size)
+                                vertex_size, vertex_size_seed, edge_width, label_size,
+                                show_labels)
     else:
         _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed,
-                              seed_color, nonseed_color, edge_width, label_size)
+                              seed_color, nonseed_color, edge_width, label_size,
+                              show_labels)
 
     plt.title(title, fontsize=14)
     plt.axis('off')
@@ -687,7 +700,7 @@ def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mappi
 
 def _create_igraph_network(root_nodes, df, seed_ids, waves, layout_type, variable, color_mapping,
                            vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width,
-                           label_size, title, figsize, show_plot, save_path):
+                           label_size, title, figsize, show_plot, save_path, show_labels=True):
     """Create igraph network with specified layout"""
     G = create_igraph_graph(root_nodes, df)
 
@@ -757,20 +770,24 @@ def _create_igraph_network(root_nodes, df, seed_ids, waves, layout_type, variabl
         "margin": 40,
         "vertex_size": vertex_sizes,
         "vertex_color": vertex_colors,
-        "vertex_label": G.vs["name"],
-        "vertex_label_size": label_size,
-        # Offset labels just outside the vertex. igraph's matplotlib backend
-        # accepts only a SINGLE label colour (a per-vertex list is passed
-        # straight to matplotlib and raises), so contrast cannot be set per
-        # node here. Placing the label outside the marker keeps it readable
-        # against the background whatever the node colour is.
-        "vertex_label_dist": 1.2,
         "edge_color": "black",
         "edge_arrow_size": 1.5,
         "edge_arrow_width": 1.5,
         "edge_width": edge_width,
         "edge_curved": 0.2,
     }
+
+    # Only add label styling when labels are shown. igraph draws labels whenever
+    # "vertex_label" is present in the style, so omitting it hides them.
+    if show_labels:
+        visual_style["vertex_label"] = G.vs["name"]
+        visual_style["vertex_label_size"] = label_size
+        # Offset labels just outside the vertex. igraph's matplotlib backend
+        # accepts only a SINGLE label colour (a per-vertex list is passed
+        # straight to matplotlib and raises), so contrast cannot be set per
+        # node here. Placing the label outside the marker keeps it readable
+        # against the background whatever the node colour is.
+        visual_style["vertex_label_dist"] = 1.2
 
     # Create figure
     fig, ax = plt.subplots(figsize=figsize)
@@ -819,7 +836,8 @@ def _create_igraph_network(root_nodes, df, seed_ids, waves, layout_type, variabl
 
 
 def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
-                             vertex_size, vertex_size_seed, edge_width, label_size=12):
+                             vertex_size, vertex_size_seed, edge_width, label_size=12,
+                             show_labels=True):
     """Apply color grouping for NetworkX graph"""
     node_to_group = {}
 
@@ -832,7 +850,8 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
 
     if not node_to_group:
         _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed,
-                              '#000080', '#FF8C00', edge_width, label_size)
+                              '#000080', '#FF8C00', edge_width, label_size,
+                              show_labels)
         return
 
     # Set node sizes and colors
@@ -845,7 +864,8 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
             with_labels=False, arrows=True, ax=ax, edge_color='black',
             width=edge_width)
     # Labels drawn separately so dark category colours get white text.
-    draw_labels_by_contrast(G, pos, ax, node_colors, font_size=label_size)
+    draw_labels_by_contrast(G, pos, ax, node_colors, font_size=label_size,
+                            show_labels=show_labels)
 
     from matplotlib.lines import Line2D
     legend_elements = [
@@ -858,7 +878,7 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
 
 
 def _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed, seed_color, nonseed_color,
-                           edge_width, label_size=12):
+                           edge_width, label_size=12, show_labels=True):
     """Draw NetworkX graph with default seed coloring"""
     node_sizes = [vertex_size_seed if G.nodes[node].get('is_seed', False) else vertex_size
                   for node in G.nodes()]
@@ -869,7 +889,8 @@ def _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed, seed_color
             with_labels=False, arrows=True, ax=ax, edge_color='black',
             width=edge_width)
     # Labels drawn separately so dark nodes (e.g. navy seeds) get white text.
-    draw_labels_by_contrast(G, pos, ax, node_colors, font_size=label_size)
+    draw_labels_by_contrast(G, pos, ax, node_colors, font_size=label_size,
+                            show_labels=show_labels)
 
     from matplotlib.lines import Line2D
     legend_elements = [

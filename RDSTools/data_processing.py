@@ -99,7 +99,36 @@ def RDSdata(data, unique_id, redeemed_coupon, issued_coupons, degree, zero_degre
     issued_coupons_columns = [f"T_CP{i + 1}" for i in range(len(issued_coupons))]
     df_main.columns = ["ID", "R_CP"] + issued_coupons_columns + ["DEGREE"]
 
-    unmodified_columns = data.drop(columns=columns, errors='ignore').copy()
+    # The degree column is intentionally kept out of the drop list so the
+    # original-named degree column is preserved in the output alongside the
+    # generated DEGREE / DEGREE_IMP columns. Unlike the ID
+    # and coupon inputs -- which are identifiers renamed losslessly to ID / R_CP
+    # / T_CP* -- degree is a substantive numeric measurement a user may want as
+    # an analysis variable (e.g. a regression outcome), so it must remain
+    # reachable under its original name. It is preserved from `data` (not the
+    # stringified df_main) so it keeps its native numeric dtype.
+    cols_to_drop = [unique_id, redeemed_coupon] + issued_coupons
+
+    # Guard against name collisions: any column already present in the input
+    # that shares a name RDSdata generates would produce a duplicate column
+    # after the concat below, silently breaking downstream `data[x]` lookups
+    # (they would return a DataFrame instead of a Series). The columns passed as
+    # arguments are dropped and so cannot collide; we only check what survives.
+    generated_names = set(df_main.columns) | {
+        "R_ID", "SEED", "WAVE", "S_ID", "CP_ISSUED", "CP_USED",
+        "DEGREE_IMP", "WEIGHT",
+    }
+    surviving_columns = data.drop(columns=cols_to_drop, errors="ignore").columns
+    collisions = [c for c in surviving_columns if c in generated_names]
+    if collisions:
+        raise ValueError(
+            f"Input data contains column(s) {collisions} that conflict with "
+            f"columns RDSdata creates. You have either already run RDSdata on "
+            f"this data, or these column(s) must be renamed before running "
+            f"RDSdata."
+        )
+
+    unmodified_columns = data.drop(columns=cols_to_drop, errors='ignore').copy()
     df_final = pd.concat([df_main, unmodified_columns], axis=1)
 
     # ---- 2. Add R_ID and SEED Columns ----

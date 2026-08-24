@@ -261,6 +261,22 @@ The RDSTableResult object is a custom class that:
     - Supports different margin calculations (row, column, cell)
     - Provides access to bootstrap tables and node counts
 
+**Counts vs. proportions under weighting.** The reported counts (the ``n`` column
+of a one-way table and the cell counts of a two-way table) are always the
+unweighted observed counts and do not change when a weight is supplied. The
+proportions do: with ``weight=None`` they are unweighted (count divided by the
+relevant total), and with a weight column they are weighted (built from the
+summed weights, following ``margins`` for two-way tables). Consequently the
+``%`` column of a weighted table is not simply ``n`` divided by the total.
+
+**Standard errors.** For the naive (delta) method, unweighted SEs use
+:math:`\sqrt{p(1-p)/(n-1)}`, where :math:`n` is the number of observations with
+non-missing table variable(s); for a two-way table this global :math:`n-1` is
+used for every margin. Weighted naive SEs use the supplied weights evaluated
+against the weighted proportion. For the bootstrap methods, the SE of each cell
+is the sample standard deviation (``ddof=1``) of that cell's proportion across
+the retained resamples.
+
 .. _rdstable-examples:
 
 Examples

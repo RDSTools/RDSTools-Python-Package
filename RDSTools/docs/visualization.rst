@@ -17,7 +17,7 @@ Usage
 
     RDSnetgraph(data, seed_ids, waves, variable=None, category_colors=None, title=None,
                 vertex_size_seed=100, vertex_size=90, seed_color='#000080',
-                nonseed_color='#FF8C00', edge_width=1.5, label_size=14,
+                nonseed_color='#FF8C00', edge_width=1.5, label_size=14, show_labels=True,
                 layout='Spring', figsize=(14, 12), show_plot=True, save_path=None)
 
 .. _rdsnetgraph-arguments:
@@ -66,6 +66,9 @@ Arguments
 **label_size**
     int, optional. Font size of the node ID labels, in points. Applies to every layout. Reduce it on dense recruitment chains where labels overlap. Default is 14.
 
+**show_labels**
+    bool, optional. Whether to draw the node ID labels. If True (the default), every node is labeled with its ID; if False, all node labels are hidden, which can declutter large or dense recruitment chains. When False, ``label_size`` has no effect. Applies to every layout.
+
 .. note::
    ``vertex_size`` and ``vertex_size_seed`` are given on the NetworkX scale (marker area
    in points squared). The ``Tree`` layout is drawn with NetworkX and uses them directly;
@@ -79,7 +82,8 @@ Arguments
    the node color -- so a dark fill gets white text and a light fill keeps black. All other
    layouts (igraph) place the label just outside the node instead, because igraph's
    matplotlib backend accepts only one label color for the whole graph. Either way the
-   labels stay legible whatever colors you choose; no argument controls this.
+   labels stay legible whatever colors you choose; the label *color* is chosen automatically
+   and is not user-configurable. To hide labels altogether, set ``show_labels=False``.
 
 **edge_width**
     float, optional. Width of edges (lines) connecting nodes in the recruitment network. Default is 1.5.
@@ -163,6 +167,15 @@ Examples
         seed_color='purple',
         nonseed_color='orange',
         edge_width=2.0
+    )
+
+    # Hide node labels to declutter a large recruitment chain
+    G = RDSnetgraph(
+        data=rds_data,
+        seed_ids=['1', '2'],
+        waves=[0, 1, 2, 3, 4],
+        layout='Spring',
+        show_labels=False
     )
 
     # Save network graph without displaying
@@ -393,4 +406,3 @@ Helper Functions
         - data (pandas.DataFrame): RDS data processed by RDSdata function
         - lat (str): Name of latitude column to check
         - long (str): Name of longitude column to check
-
