@@ -217,7 +217,7 @@ Regression modeling with Respondent-Driven Sampling (RDS) sample data is split i
 - **`RDSlm()`** — linear regression for a **numeric (continuous)** outcome (mimics R's `lm`).
 - **`RDSglm()`** — logistic regression for a **binary** outcome (mimics R's `glm` with `family = binomial`).
 
-Each function fits only its own model type: passing a binary/categorical outcome to `RDSlm` (or a numeric/continuous outcome to `RDSglm`) raises a `ValueError` pointing you to the other function. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The formula syntax follows R-style/patsy conventions.
+Each function fits only its own model type: passing a binary/categorical outcome to `RDSlm` (or a numeric/continuous outcome to `RDSglm`) raises a `ValueError` pointing you to the other function. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. For weighted naive fits, standard errors are HC0 (heteroskedasticity-consistent) robust standard errors; unweighted naive fits use model-based standard errors, and bootstrap standard errors are the standard deviation of the resampled estimates. The formula syntax follows R-style/patsy conventions.
 
 #### Linear regression — `RDSlm`
 
@@ -689,6 +689,11 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 If you encounter any problems or have suggestions for improvements, please open an issue on GitHub.
 
 ## Changelog
+
+### Version 0.1.13
+- `RDSlm` / `RDSglm`: weighted naive fits now report HC0 robust standard errors (and, for `RDSlm`, a robust Wald F)
+- `RDSglm` treats weights as analytic weights (`var_weights`) instead of frequency weights, matching R's `glm(weights=)`
+- New `scale_weight` argument (default `True`) rescales the weight to mean 1 for the naive fit
 
 ### Version 0.1.11
 - `RDStable` now reports weighted proportions when a `weight` is supplied (counts stay unweighted)

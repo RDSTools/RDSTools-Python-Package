@@ -190,7 +190,7 @@ Arguments
     pandas.DataFrame. The output DataFrame from RDSdata.
 
 **weight**
-    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to NULL, the function performs an unweighted analysis. Default is None.
+    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
 
 **var_est**
     str, optional. One of the bootstrap methods or the delta (naive) method. By default the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
@@ -331,7 +331,7 @@ Usage
 
 .. code-block:: python
 
-    RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
+    RDSlm(data, formula, weight=None, scale_weight=True, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
 
 .. _rdslm-arguments:
 
@@ -345,10 +345,15 @@ Arguments
     str. Description of the model with dependent and independent variables. (e.g., "y ~ x1 + x2"). The dependent variable must be numeric (continuous). If a binary/character/factor response is supplied, RDSlm raises an error directing you to RDSglm.
 
 **weight**
-    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to NULL, the function performs an unweighted analysis. Default is None.
+    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
+
+**scale_weight**
+    bool, optional. Whether to rescale the weight variable to mean 1 before fitting. Only applied when weight is not None; ignored for unweighted analyses. Applies to the naive fit only. Default is True.
 
 **var_est**
     str, optional. One of the bootstrap methods or the delta (naive) method. By default, the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
+
+    With a weight and the naive method, standard errors are HC0 (White's heteroskedasticity-consistent) robust standard errors, matching R's ``sandwich::vcovHC(type = "HC0")``. Unweighted naive fits use model-based standard errors. Bootstrap standard errors are the standard deviation of the resampled estimates.
 
 **resample_n**
     int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
@@ -398,7 +403,8 @@ Returns
         **r_squared** : list of float
             ``[R-squared, adjusted R-squared]``.
         **f_statistic** : list of float
-            ``[F, df_model, df_resid]``.
+            ``[F, df_model, df_resid]``. For a weighted naive fit, F is the robust
+            (HC0) Wald F.
         **residual_std_error** : float
             Residual standard error. Always None for logistic fits.
         **df_resid** : float
@@ -516,7 +522,7 @@ Usage
 
 .. code-block:: python
 
-    RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
+    RDSglm(data, formula, weight=None, scale_weight=True, var_est=None, resample_n=None, n_cores=None, return_bootstrap_estimates=False, return_node_counts=False, res_boot=False)
 
 .. _rdsglm-arguments:
 
@@ -530,10 +536,15 @@ Arguments
     str. Description of the model with dependent and independent variables. (e.g., "y ~ x1 + x2"). The dependent variable must be binary (character, factor, or a variable with exactly two distinct non-null levels). If a numeric/continuous response is supplied, RDSglm raises an error directing you to RDSlm.
 
 **weight**
-    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to NULL, the function performs an unweighted analysis. Default is None.
+    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None. Weights are treated as analytic (precision) weights, as in R's ``glm(weights = ...)``, so the effective sample size is the number of rows.
+
+**scale_weight**
+    bool, optional. Whether to rescale the weight variable to mean 1 before fitting. Only applied when weight is not None; ignored for unweighted analyses. Applies to the naive fit only. Default is True.
 
 **var_est**
     str, optional. One of the bootstrap methods or the delta (naive) method. By default, the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
+
+    With a weight and the naive method, standard errors are HC0 (White's heteroskedasticity-consistent) robust standard errors, matching R's ``sandwich::vcovHC(type = "HC0")``. Unweighted naive fits use model-based standard errors. Bootstrap standard errors are the standard deviation of the resampled estimates.
 
 **resample_n**
     int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
@@ -689,4 +700,3 @@ Handcock, M. S., Fellows, I. E., & Gile, K. J. (2024). *RDS: Respondent-Driven S
 Salganik, M. J. (2006). Variance estimation, design effects, and sample size calculations for respondent-driven sampling. *Journal of Urban Health*, 83(1), i98-i112.
 
 Volz, E., & Heckathorn, D. D. (2008). Probability based estimation theory for respondent driven sampling. *Journal of Official Statistics*, 24(1), 79-97.
-

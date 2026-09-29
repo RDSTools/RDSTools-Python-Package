@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.abspath('..'))
 project = 'RDS Tools'
 copyright = '2024, Jae-Hoon "Jay" Kim, Sunghee Lee, Kaidar Numurov'
 author = 'Jae-Hoon "Jay" Kim, Sunghee Lee, Kaidar Numurov'
-release = '0.1.10'
+release = '0.1.13'
 
 # -- General configuration ---------------------------------------------------
 extensions = [
