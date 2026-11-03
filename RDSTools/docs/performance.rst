@@ -13,7 +13,7 @@ Usage
         x='income',
         data=rds_data,
         var_est='tree_uni',
-        resample_n=2000,
+        boot_n=2000,
         n_cores=8  # Use 8 cores for parallel processing
     )
 
@@ -63,7 +63,7 @@ All estimation functions support the n_cores parameter:
         x='age',
         data=rds_data,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
 
@@ -73,16 +73,15 @@ All estimation functions support the n_cores parameter:
         y="Race",
         data=rds_data,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
 
     # Parallel regression
     regression_result = RDSlm(
-        data=rds_data,
         formula="Age ~ Sex",
+        data=rds_data,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
-

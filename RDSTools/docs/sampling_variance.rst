@@ -27,7 +27,7 @@ Usage
 
 .. code-block:: python
 
-    RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_n)
+    RDSboot(data, respondent_id, seed_id, seed, recruiter_id, type, boot_n)
 
 .. _rdsboot-arguments:
 
@@ -37,22 +37,22 @@ Arguments
 **data**
     pd.DataFrame. The input DataFrame containing RDS data.
 
-**respondent_id_col**
+**respondent_id**
     str. Name of the column containing respondent IDs - A variable indicating respondent ID.
 
-**seed_id_col**
+**seed_id**
     str. Name of the column containing seed IDs - A variable indicating seed ID.
 
-**seed_col**
+**seed**
     str. Name of the column containing seed indicators - A variable indicating whether a particular respondent is seed or not.
 
-**recruiter_id_col**
+**recruiter_id**
     str. Name of the column containing recruiter IDs - A variable indicating recruiter ID.
 
 **type**
     str. One of the bootstrap methods: 'chain', 'tree_uni', 'tree_bi'.
 
-**resample_n**
+**boot_n**
     int. Specifies the number of resamples.
 
 .. _rdsboot-returns:
@@ -78,12 +78,12 @@ Example
     # Bootstrap resampling
     boot_results = RDSboot(
         data=rds_data,
-        respondent_id_col='ID',
-        seed_id_col='S_ID',
-        seed_col='SEED',
-        recruiter_id_col='R_ID',
+        respondent_id='ID',
+        seed_id='S_ID',
+        seed='SEED',
+        recruiter_id='R_ID',
         type='tree_uni',
-        resample_n=1000
+        boot_n=1000
     )
 
 RDSBootOptimizedParallel - Parallel Bootstrap
@@ -102,7 +102,7 @@ Usage
 
 .. code-block:: python
 
-    RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_n, n_cores=2)
+    RDSBootOptimizedParallel(data, respondent_id, seed_id, seed, recruiter_id, type, boot_n, n_cores=2)
 
 .. _rdsbootoptimizedparallel-arguments:
 
@@ -112,22 +112,22 @@ Arguments
 **data**
     pd.DataFrame. The input DataFrame containing RDS data.
 
-**respondent_id_col**
+**respondent_id**
     str. Name of the column containing respondent IDs - A variable indicating respondent ID.
 
-**seed_id_col**
+**seed_id**
     str. Name of the column containing seed IDs - A variable indicating seed ID.
 
-**seed_col**
+**seed**
     str. Name of the column containing seed indicators - A variable indicating whether a particular respondent is seed or not.
 
-**recruiter_id_col**
+**recruiter_id**
     str. Name of the column containing recruiter IDs - A variable indicating recruiter ID.
 
 **type**
     str. One of the bootstrap methods: 'chain', 'tree_uni', 'tree_bi'.
 
-**resample_n**
+**boot_n**
     int. Specifies the number of resamples.
 
 **n_cores**
@@ -156,12 +156,12 @@ Example
     # Parallel bootstrap resampling with 4 cores
     boot_results = RDSBootOptimizedParallel(
         data=rds_data,
-        respondent_id_col='ID',
-        seed_id_col='S_ID',
-        seed_col='SEED',
-        recruiter_id_col='R_ID',
+        respondent_id='ID',
+        seed_id='S_ID',
+        seed='SEED',
+        recruiter_id='R_ID',
         type='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
 
@@ -196,12 +196,12 @@ For large datasets or high numbers of resamples, consider using the parallel ver
     # For large-scale bootstrap operations
     boot_results = RDSBootOptimizedParallel(
         data=rds_data,
-        respondent_id_col='ID',
-        seed_id_col='S_ID',
-        seed_col='SEED',
-        recruiter_id_col='R_ID',
+        respondent_id='ID',
+        seed_id='S_ID',
+        seed='SEED',
+        recruiter_id='R_ID',
         type='tree_uni',
-        resample_n=10000,  # Large number of resamples
+        boot_n=10000,  # Large number of resamples
         n_cores=8  # Use 8 cores for parallel processing
     )
 

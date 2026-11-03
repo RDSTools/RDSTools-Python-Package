@@ -15,7 +15,7 @@ Usage
 
 .. code-block:: python
 
-    RDSnetgraph(data, seed_ids, waves, variable=None, category_colors=None, title=None,
+    RDSnetgraph(data, seed_ids, waves, variable=None, colors=None, title=None,
                 vertex_size_seed=100, vertex_size=90, seed_color='#000080',
                 nonseed_color='#FF8C00', edge_width=1.5, label_size=14, show_labels=True,
                 layout='Spring', figsize=(14, 12), show_plot=True, save_path=None)
@@ -48,7 +48,7 @@ Arguments
 **variable**
     str, optional. Name of a categorical variable in the data to color nodes by. When specified, nodes will be colored according to their category values. Variables with 10+ categories trigger a warning as they may be hard to interpret. Default is None (uses seed/nonseed coloring).
 
-**category_colors**
+**colors**
     list of str, optional. Custom colors for categories when using the variable parameter. Must provide exactly one color per category in the variable. Colors are assigned to categories in sorted alphabetical/numerical order. Accepts hex codes (e.g., '#FF0000') or named colors (e.g., 'red'). If not provided, uses the default 20-color palette. Default is None.
 
 **vertex_size**
@@ -155,7 +155,7 @@ Examples
         seed_ids=['1', '2'],
         waves=[0, 1, 2],
         variable='Race',  # Assuming Race has 3 categories
-        category_colors=custom_colors,
+        colors=custom_colors,
         title='Recruitment by Race (Custom Colors)'
     )
 
@@ -201,7 +201,7 @@ When using the ``variable`` parameter to color nodes by categories:
     - For 20+ categories, colors recycle (with a warning)
 
 **Custom Colors:**
-    - Use ``category_colors`` parameter with a list of color codes
+    - Use ``colors`` parameter with a list of color codes
     - Must provide exactly one color per category
     - Colors apply in sorted alphabetical/numerical order of categories
     - Accepts hex codes (e.g., '#FF0000') or named colors (e.g., 'red')
@@ -224,9 +224,9 @@ Usage
 
 .. code-block:: python
 
-    RDSmap(data, lat, long, seed_ids, waves=None, seed_color="navy", seed_radius=7,
+    RDSmap(data, lat, long, seed_ids, wave=None, seed_color="navy", seed_radius=7,
            recruit_color="darkorange", recruit_radius=7, line_color="black", line_weight=2,
-           line_dashArray=None, output_file='participant_map.html', zoom_start=5,
+           line_type=None, output_file='participant_map.html', zoom_start=5,
            open_browser=False)
 
 .. _rdsmap-arguments:
@@ -246,7 +246,7 @@ Arguments
 **seed_ids**
     list of str or list of int. List of seed IDs to display on the map. Use get_available_seeds() to see available seeds in the dataset.
 
-**waves**
+**wave**
     list of int, optional. List of wave numbers to display on the map. If not specified, all available waves are automatically included. Wave 0 represents seeds. Use get_available_waves() to see available waves, or specify explicitly like list(range(0, 4)) or [0, 1, 2, 3] for waves 0-3. Default is None (all waves).
 
 **seed_color**
@@ -267,7 +267,7 @@ Arguments
 **line_weight**
     int, optional. Thickness (width) of lines connecting recruiters to recruits in pixels. Default is 2.
 
-**line_dashArray**
+**line_type**
     str, optional. Dash pattern for lines connecting recruiters to recruits. Format is a string of comma-separated numbers representing dash and gap lengths (e.g., '5,6' creates dashed lines with 5-pixel dashes and 6-pixel gaps). If None, solid lines are used. Default is None.
 
 **output_file**
@@ -297,7 +297,7 @@ Raises
 ~~~~~~
 
 **ValueError**
-    If seed_ids or waves lists are empty, if coordinate columns are not found in the data, or if no valid coordinates are found.
+    If seed_ids or wave lists are empty, if coordinate columns are not found in the data, or if no valid coordinates are found.
 
 .. _rdsmap-examples:
 
@@ -331,7 +331,7 @@ Examples
     m = RDSmap(
         data=rds_data,
         seed_ids=['1', '2'],
-        waves=[0, 1, 2, 3],
+        wave=[0, 1, 2, 3],
         lat='Latitude',
         long='Longitude',
         output_file='recruitment_map.html'
@@ -341,7 +341,7 @@ Examples
     m = RDSmap(
         data=rds_data,
         seed_ids=['1', '2', '3'],
-        waves=[0, 1, 2, 3, 4],
+        wave=[0, 1, 2, 3, 4],
         lat='Latitude',
         long='Longitude',
         output_file='custom_map.html',
@@ -353,7 +353,7 @@ Examples
     m = RDSmap(
         data=rds_data,
         seed_ids=['1', '2'],
-        waves=list(range(0, 4)),
+        wave=list(range(0, 4)),
         lat='Latitude',
         long='Longitude',
         seed_color='crimson',
@@ -362,7 +362,7 @@ Examples
         recruit_radius=7,
         line_color='black',
         line_weight=2,
-        line_dashArray='5,6',  # Dashed lines
+        line_type='5,6',  # Dashed lines
         output_file='styled_map.html'
     )
 
@@ -373,7 +373,7 @@ Examples
     m = RDSmap(
         data=rds_data,
         seed_ids=available_seeds[:2],    # First 2 seeds
-        waves=available_waves[:4],       # First 4 waves
+        wave=available_waves[:4],       # First 4 waves
         lat='Latitude',
         long='Longitude'
     )
@@ -406,3 +406,4 @@ Helper Functions
         - data (pandas.DataFrame): RDS data processed by RDSdata function
         - lat (str): Name of latitude column to check
         - long (str): Name of longitude column to check
+

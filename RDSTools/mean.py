@@ -133,8 +133,8 @@ class RDSResult(pd.DataFrame):
             lines.append(f"SE                      {row['SE']}")
 
         lines.append("")
-        lines.append(f"n_Data                  {self._n_original}")
-        lines.append(f"n_Analysis              {self._n_analysis}")
+        lines.append(f"Data_n                  {self._n_original}")
+        lines.append(f"Analysis_n              {self._n_analysis}")
         lines.append(f"Weight                  {weight_text}")
         lines.append(f"SE Method               {self._se_method}")
 
@@ -142,7 +142,7 @@ class RDSResult(pd.DataFrame):
         if self._n_iterations is not None and self._node_counts:
             lines.append("")
             lines.append("— Resample Summary —")
-            lines.append(f"n_Iteration     {self._n_iterations}")
+            lines.append(f"Iteration_n     {self._n_iterations}")
             n_dropped = self._n_iterations - len(self._node_counts)
             lines.append(f"n_Dropped       {n_dropped}")
             node_sd = round(float(np.std(self._node_counts)), 2) if self._node_counts else 'NA'
@@ -299,7 +299,7 @@ def _prepare_x_and_weight(data, x, weight, na_rm):
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
-def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
+def RDSmean(x, data, weight=None, var_est=None, boot_n=None, n_cores=None,
             na_rm=True, return_bootstrap_means=False, return_node_counts=False):
     """Estimating mean with respondent driven sampling sample data
 
@@ -322,7 +322,7 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
         Variance estimation method. One of ``'naive'`` (delta method) or
         the bootstrap types ``'chain'``, ``'tree_uni'``, ``'tree_bi'``.
         When ``None``, the naive method is used.
-    resample_n : int, optional
+    boot_n : int, optional
         Number of resample iterations. Required only for bootstrap
         methods; defaults to 300 when a bootstrap method is specified
         without an explicit value. Must be ``None`` for the naive method.
@@ -359,10 +359,10 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
             Information about the estimation:
             (1) SE method: variance estimation method
             (2) Weight: indicator of whether weighted analysis was used
-            (3) n_Data: total number of observations in the input data
-            (4) n_Analysis: number of observations used in the analysis
+            (3) Data_n: total number of observations in the input data
+            (4) Analysis_n: number of observations used in the analysis
                 (after NA removal when ``na_rm=True``)
-            (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+            (5) Iteration_n: number of resampling iterations (if SE method is not 'naive')
             (6) n_Dropped: number of bootstrap iterations skipped due to errors
                 (if SE method is not 'naive')
 
@@ -436,12 +436,12 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
 
     resample_methods = ['chain', 'tree_uni', 'tree_bi']
 
-    if resample_n is None and var_est in resample_methods:
-        resample_n = 300
+    if boot_n is None and var_est in resample_methods:
+        boot_n = 300
 
-    if resample_n is not None and var_est not in resample_methods:
+    if boot_n is not None and var_est not in resample_methods:
         raise ValueError(
-            "resample_n argument should only be applied when var_est is a bootstrap method."
+            "boot_n argument should only be applied when var_est is a bootstrap method."
         )
 
     n_original = len(data)
@@ -494,16 +494,16 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
     if n_cores is not None:
         from .parallel_bootstrap import RDSBootOptimizedParallel
         boot_out = RDSBootOptimizedParallel(
-            data=data, respondent_id_col='ID', seed_id_col='S_ID',
-            seed_col='SEED', recruiter_id_col='R_ID',
-            type=var_est, resample_n=resample_n, n_cores=n_cores,
+            data=data, respondent_id='ID', seed_id='S_ID',
+            seed='SEED', recruiter_id='R_ID',
+            type=var_est, boot_n=boot_n, n_cores=n_cores,
         )
     else:
         from .bootstrap import RDSboot
         boot_out = RDSboot(
-            data=data, respondent_id_col='ID', seed_id_col='S_ID',
-            seed_col='SEED', recruiter_id_col='R_ID',
-            type=var_est, resample_n=resample_n,
+            data=data, respondent_id='ID', seed_id='S_ID',
+            seed='SEED', recruiter_id='R_ID',
+            type=var_est, boot_n=boot_n,
         )
 
     merged_data = pd.merge(data, boot_out, on='ID')
@@ -587,7 +587,7 @@ def RDSmean(x, data, weight=None, var_est=None, resample_n=None, n_cores=None,
         is_weighted=(weight is not None),
         is_categorical=is_categorical, levels=levels,
         bootstrap_estimates=bootstrap_estimates,
-        node_counts=node_counts, n_iterations=resample_n,
+        node_counts=node_counts, n_iterations=boot_n,
     )
 
     return _pack_return(result, bootstrap_estimates, node_counts,

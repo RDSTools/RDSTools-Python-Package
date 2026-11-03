@@ -11,7 +11,10 @@ and RDSglm (logistic):
                     modelled direction is stated in the output.
   3. var_est names - the bootstrap methods are called WITHOUT the numeric
                     suffix ('chain', not 'chain1').
-  4. res_boot     - the residual bootstrap runs and reports n_Dropped.
+  4. residual_boot - defaults to True (as in R) and is ignored for naive SEs;
+                    the residual bootstrap runs and reports n_Dropped.
+  5. weights      - scale_weight rescales for every var_est and sets the HC0
+                    labels; the caller's DataFrame is never mutated.
 
 Run with:  python test_regression.py
 """
@@ -20,7 +23,7 @@ import pandas as pd
 from RDSTools import RDSdata, RDSglm, RDSlm, load_toy_data
 
 # Small resample count: these tests check behaviour, not precision.
-RESAMPLE_N = 10
+BOOT_N = 10
 
 
 def _toy_rds():
@@ -54,7 +57,7 @@ def test_rdslm_rejects_binary_outcome():
     rds = _toy_rds()
 
     msg = _assert_raises(
-        lambda: RDSlm(data=rds, formula="Sex ~ Age"),
+        lambda: RDSlm("Sex ~ Age", data=rds),
         "RDSglm",
         "RDSlm with binary outcome"
     )
@@ -68,7 +71,7 @@ def test_rdsglm_rejects_continuous_outcome():
     rds = _toy_rds()
 
     msg = _assert_raises(
-        lambda: RDSglm(data=rds, formula="Age ~ Sex"),
+        lambda: RDSglm("Age ~ Sex", data=rds),
         "RDSlm",
         "RDSglm with continuous outcome"
     )
@@ -81,8 +84,8 @@ def test_each_function_accepts_its_own_outcome():
     """The happy path: each function runs on the outcome type it owns."""
     rds = _toy_rds()
 
-    linear = RDSlm(data=rds, formula="Age ~ Sex")
-    logistic = RDSglm(data=rds, formula="Sex ~ Age")
+    linear = RDSlm("Age ~ Sex", data=rds)
+    logistic = RDSglm("Sex ~ Age", data=rds)
 
     # Linear reports t-values, logistic reports z-values.
     assert "t_values" in linear.coefficients.columns, \
@@ -105,7 +108,7 @@ def test_logistic_outcome_direction():
     """Sex {F, M} must model M (alphabetically second) as the success."""
     rds = _toy_rds()
 
-    result = RDSglm(data=rds, formula="Sex ~ Age")
+    result = RDSglm("Sex ~ Age", data=rds)
     text = str(result)
 
     assert "log-odds of M vs. reference F" in text, \
@@ -120,7 +123,7 @@ def test_logistic_does_not_mutate_input():
     rds = _toy_rds()
     before = rds["Sex"].copy()
 
-    RDSglm(data=rds, formula="Sex ~ Age")
+    RDSglm("Sex ~ Age", data=rds)
 
     assert rds["Sex"].equals(before), \
         "RDSglm modified the caller's Sex column"
@@ -135,8 +138,8 @@ def test_numeric_01_outcome_is_respected():
     rds = rds.copy()
     rds["SexBinary"] = (rds["Sex"] == "M").astype(int)
 
-    auto = RDSglm(data=rds, formula="Sex ~ Age")
-    manual = RDSglm(data=rds, formula="SexBinary ~ Age")
+    auto = RDSglm("Sex ~ Age", data=rds)
+    manual = RDSglm("SexBinary ~ Age", data=rds)
 
     auto_est = auto.coefficients["Estimate"].to_numpy()
     manual_est = manual.coefficients["Estimate"].to_numpy()
@@ -157,8 +160,8 @@ def test_unsuffixed_var_est_is_accepted():
     rds = _toy_rds()
 
     for method in ("chain", "tree_uni", "tree_bi"):
-        result = RDSlm(data=rds, formula="Age ~ Sex",
-                       var_est=method, resample_n=RESAMPLE_N)
+        result = RDSlm("Age ~ Sex", data=rds,
+                       var_est=method, boot_n=BOOT_N)
         assert result is not None, "%s returned nothing" % method
         print("[OK] var_est=%r accepted" % method)
 
@@ -166,56 +169,87 @@ def test_unsuffixed_var_est_is_accepted():
 
 
 def test_suffixed_var_est_is_rejected():
-    """The old suffixed names ('chain1') are no longer callable."""
+    """Invalid var_est values (e.g. the old suffixed 'chain1') are rejected."""
     rds = _toy_rds()
 
-    # Without resample_n the call falls through to the final var_est check.
-    _assert_raises(
-        lambda: RDSlm(data=rds, formula="Age ~ Sex", var_est="chain1"),
-        "Invalid var_est",
-        "old suffixed name 'chain1'"
-    )
+    # Any var_est other than None, 'naive' or a bootstrap method is rejected up front.
+    for fn, formula in ((RDSlm, "Age ~ Sex"), (RDSglm, "Sex ~ Age")):
+        for bad in ("chain1", "bogus"):
+            _assert_raises(
+                lambda: fn(formula, data=rds, var_est=bad),
+                "Please specify one of the variance estimation methods",
+                "%s with var_est=%r" % (fn.__name__, bad)
+            )
 
     print("[OK] test_suffixed_var_est_is_rejected")
 
 
-def test_resample_n_requires_bootstrap():
-    """resample_n is only meaningful with a bootstrap var_est."""
+def test_boot_n_requires_bootstrap():
+    """boot_n is only meaningful with a bootstrap var_est."""
     rds = _toy_rds()
 
     _assert_raises(
-        lambda: RDSlm(data=rds, formula="Age ~ Sex",
-                      var_est="naive", resample_n=RESAMPLE_N),
-        "resample_n",
-        "resample_n with naive"
+        lambda: RDSlm("Age ~ Sex", data=rds,
+                      var_est="naive", boot_n=BOOT_N),
+        "boot_n",
+        "boot_n with naive"
     )
 
-    print("[OK] test_resample_n_requires_bootstrap")
+    print("[OK] test_boot_n_requires_bootstrap")
 
 
-# ---------------------------------------------------------------- 4. res_boot
+# ---------------------------------------------------------------- 4. residual_boot
 
-def test_res_boot_requires_bootstrap_var_est():
-    """res_boot=True is invalid without a bootstrap method."""
+def test_residual_boot_ignored_for_naive():
+    """residual_boot is ignored for naive SEs (as in R): explicit True or False
+    gives the same naive result as leaving it unset, with no error."""
     rds = _toy_rds()
 
-    _assert_raises(
-        lambda: RDSlm(data=rds, formula="Age ~ Sex", res_boot=True),
-        "res_boot",
-        "res_boot without bootstrap var_est"
-    )
+    for fn, formula, label in ((RDSlm, "Age ~ Sex", "RDSlm"),
+                               (RDSglm, "Sex ~ Age", "RDSglm")):
+        base = fn(formula, data=rds).coefficients
+        for value in (True, False):
+            for kw in ({}, {"var_est": "naive"}):
+                res = fn(formula, data=rds, residual_boot=value, **kw).coefficients
+                assert res.equals(base), \
+                    "%s naive result changed with residual_boot=%r %r" % (label, value, kw)
+                assert "Bootstrap Type" not in str(fn(formula, data=rds,
+                                                      residual_boot=value, **kw)), \
+                    "%s naive output should not report a bootstrap type" % label
 
-    print("[OK] test_res_boot_requires_bootstrap_var_est")
+        print("[OK] %s ignores residual_boot for naive" % label)
+
+    print("[OK] test_residual_boot_ignored_for_naive")
 
 
-def test_res_boot_runs_and_reports_dropped():
+def test_residual_boot_defaults_to_true():
+    """Like R, residual_boot defaults to True, so a bootstrap var_est gives the
+    residual bootstrap, and a plain naive call still works."""
+    rds = _toy_rds()
+
+    for fn, formula, label in ((RDSlm, "Age ~ Sex", "RDSlm"),
+                               (RDSglm, "Sex ~ Age", "RDSglm")):
+        boot = fn(formula, data=rds, var_est="chain", boot_n=BOOT_N)
+        assert "Bootstrap Type  Residual" in str(boot), \
+            "%s with var_est='chain' should default to the Residual bootstrap:\n%s" \
+            % (label, boot)
+
+        naive = fn(formula, data=rds)
+        assert naive is not None, "%s naive call returned nothing" % label
+
+        print("[OK] %s defaults to residual bootstrap; naive call unaffected" % label)
+
+    print("[OK] test_residual_boot_defaults_to_true")
+
+
+def test_residual_boot_runs_and_reports_dropped():
     """The residual bootstrap runs and reports its iteration accounting."""
     rds = _toy_rds()
 
     for fn, formula, label in ((RDSlm, "Age ~ Sex", "RDSlm"),
                                (RDSglm, "Sex ~ Age", "RDSglm")):
-        result = fn(data=rds, formula=formula, var_est="chain",
-                    resample_n=RESAMPLE_N, res_boot=True)
+        result = fn(formula, data=rds, var_est="chain",
+                    boot_n=BOOT_N, residual_boot=True)
         text = str(result)
 
         assert "n_Dropped" in text, \
@@ -227,21 +261,65 @@ def test_res_boot_runs_and_reports_dropped():
 
         print("[OK] %s residual bootstrap ran" % label)
 
-    print("[OK] test_res_boot_runs_and_reports_dropped")
+    print("[OK] test_residual_boot_runs_and_reports_dropped")
 
 
 def test_bootstrap_reports_iteration_counts():
-    """A case (network) bootstrap reports its iteration count."""
+    """A case (network) bootstrap (residual_boot=False) reports its iteration count."""
     rds = _toy_rds()
 
-    result = RDSlm(data=rds, formula="Age ~ Sex",
-                   var_est="chain", resample_n=RESAMPLE_N)
+    result = RDSlm("Age ~ Sex", data=rds,
+                   var_est="chain", boot_n=BOOT_N, residual_boot=False)
     text = str(result)
 
-    assert "n_Iteration" in text, "Output should report n_Iteration:\n%s" % text
+    assert "Bootstrap Type  Case" in text, \
+        "residual_boot=False should run the Case bootstrap:\n%s" % text
+    assert "Iteration_n" in text, "Output should report Iteration_n:\n%s" % text
     assert "n_Dropped" in text, "Output should report n_Dropped:\n%s" % text
 
     print("[OK] test_bootstrap_reports_iteration_counts")
+
+
+# ------------------------------------------------------- 5. weights / scaling
+
+def test_hc0_labels_follow_scale_weight():
+    """Weighted naive fits always use HC0 SEs (as in R); scale_weight only
+    controls the 'Naive (HC0)' / 'Robust (HC0) Wald F-statistic' labels."""
+    rds = _toy_rds()
+
+    lm_on = RDSlm("Age ~ Sex", data=rds, weight="WEIGHT", scale_weight=True)
+    lm_off = RDSlm("Age ~ Sex", data=rds, weight="WEIGHT", scale_weight=False)
+    assert "Naive (HC0)" in str(lm_on), "Expected 'Naive (HC0)' label:\n%s" % lm_on
+    assert "Robust (HC0) Wald F-statistic:" in str(lm_on), \
+        "Expected robust F label:\n%s" % lm_on
+    assert "Naive (HC0)" not in str(lm_off) and "Robust (HC0)" not in str(lm_off), \
+        "scale_weight=False should not use the HC0 labels:\n%s" % lm_off
+
+    # Same HC0 SEs either way: rescaling by a constant does not change them.
+    se_on = lm_on.coefficients["Std.Error"].to_numpy()
+    se_off = lm_off.coefficients["Std.Error"].to_numpy()
+    assert all(abs(a - b) < 1e-6 for a, b in zip(se_on, se_off)), \
+        "HC0 SEs should not depend on scale_weight: %r vs %r" % (se_on, se_off)
+
+    glm_on = RDSglm("Sex ~ Age", data=rds, weight="WEIGHT", scale_weight=True)
+    assert "Naive (HC0)" in str(glm_on), "Expected 'Naive (HC0)' label:\n%s" % glm_on
+
+    print("[OK] test_hc0_labels_follow_scale_weight")
+
+
+def test_weight_scaling_does_not_mutate_input():
+    """Weights are rescaled for naive and bootstrap fits without touching the
+    caller's DataFrame."""
+    rds = _toy_rds()
+    before = rds["WEIGHT"].copy()
+
+    RDSlm("Age ~ Sex", data=rds, weight="WEIGHT")
+    RDSlm("Age ~ Sex", data=rds, weight="WEIGHT", var_est="chain", boot_n=BOOT_N)
+    RDSglm("Sex ~ Age", data=rds, weight="WEIGHT", var_est="chain", boot_n=BOOT_N)
+
+    assert rds["WEIGHT"].equals(before), "Weight scaling modified the caller's WEIGHT column"
+
+    print("[OK] test_weight_scaling_does_not_mutate_input")
 
 
 # -------------------------------------------------------------------- runner
@@ -261,10 +339,13 @@ def run_all_tests():
         test_numeric_01_outcome_is_respected,
         test_unsuffixed_var_est_is_accepted,
         test_suffixed_var_est_is_rejected,
-        test_resample_n_requires_bootstrap,
-        test_res_boot_requires_bootstrap_var_est,
-        test_res_boot_runs_and_reports_dropped,
+        test_boot_n_requires_bootstrap,
+        test_residual_boot_ignored_for_naive,
+        test_residual_boot_defaults_to_true,
+        test_residual_boot_runs_and_reports_dropped,
         test_bootstrap_reports_iteration_counts,
+        test_hc0_labels_follow_scale_weight,
+        test_weight_scaling_does_not_mutate_input,
     ]
 
     try:

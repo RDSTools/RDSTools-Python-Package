@@ -43,7 +43,7 @@ Here's a complete example showing how to analyze RDS data from start to finish::
         data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
     print(mean_age)
@@ -54,7 +54,7 @@ Here's a complete example showing how to analyze RDS data from start to finish::
         data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=1000
+        boot_n=1000
     )
     print(sex_table)
 
@@ -65,18 +65,18 @@ Here's a complete example showing how to analyze RDS data from start to finish::
         data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         margins=1  # row proportions
     )
     print(cross_table)
 
     # 5. Fit regression models
     income_model = RDSlm(
-        data=rds_data,
         formula='Income ~ Age + C(Sex) + C(Race)',
+        data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=2000,
+        boot_n=2000,
         n_cores=6
     )
     print(income_model)
@@ -99,7 +99,7 @@ Weighted mean with bootstrap variance::
         data=rds_data,
         weight='WEIGHT',
         var_est='chain',
-        resample_n=1000
+        boot_n=1000
     )
 
 Return bootstrap means for custom analysis::
@@ -108,7 +108,7 @@ Return bootstrap means for custom analysis::
         x='Age',
         data=rds_data,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         return_bootstrap_means=True,
         return_node_counts=True
     )
@@ -135,7 +135,7 @@ One-way table with different margin options::
         data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=500
+        boot_n=500
     )
 
 Two-way tables with different proportions::
@@ -170,18 +170,18 @@ Regression Examples
 Simple linear regression::
 
     model = RDSlm(
-        data=rds_data,
         formula='Income ~ Age'
+        data=rds_data,
     )
 
 Multiple linear regression with categorical predictors::
 
     model = RDSlm(
-        data=rds_data,
         formula='Income ~ Age + C(Sex) + C(Education) + C(Race)',
+        data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
 
@@ -189,19 +189,19 @@ Logistic regression::
 
     # Binary outcome (0/1)
     model = RDSglm(
-        data=rds_data,
         formula='Employed ~ Age + C(Sex) + C(Education)',
+        data=rds_data,
         var_est='chain',
-        resample_n=500
+        boot_n=500
     )
 
 Return bootstrap estimates::
 
     model, boot_estimates, node_counts = RDSlm(
-        data=rds_data,
         formula='Income ~ Age + C(Sex)',
+        data=rds_data,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         return_bootstrap_estimates=True,
         return_node_counts=True
     )
@@ -274,7 +274,7 @@ Use custom colors for categories::
         seed_ids=['1', '2'],
         waves=[0, 1, 2],
         variable='Race',
-        category_colors=custom_colors,
+        colors=custom_colors,
         title='Recruitment by Race (Custom Colors)'
     )
 
@@ -284,7 +284,7 @@ Use custom colors for categories::
         seed_ids=['1', '2', '3'],
         waves=[0, 1, 2, 3],
         variable='Sex',
-        category_colors=['purple', 'orange'],  # For 2 categories
+        colors=['purple', 'orange'],  # For 2 categories
         layout='Tree',
         save_path='network_custom.png'
     )
@@ -309,7 +309,7 @@ Basic map::
     m = RDSmap(
         data=rds_data,
         seed_ids=['1', '2'],
-        waves=[0, 1, 2, 3],
+        wave=[0, 1, 2, 3],
         output_file='my_rds_map.html'
     )
 
@@ -318,7 +318,7 @@ Map with custom coordinates and settings::
     m = RDSmap(
         data=rds_data,
         seed_ids=['1', '2', '3'],
-        waves=[0, 1, 2, 3, 4],
+        wave=[0, 1, 2, 3, 4],
         lat='lat',
         long='long',
         output_file='geographic_map.html',
@@ -336,12 +336,12 @@ Standalone bootstrap resampling::
     # Standard bootstrap
     boot_results = RDSboot(
         data=rds_data,
-        respondent_id_col='ID',
-        seed_id_col='S_ID',
-        seed_col='SEED',
-        recruiter_id_col='R_ID',
+        respondent_id='ID',
+        seed_id='S_ID',
+        seed='SEED',
+        recruiter_id='R_ID',
         type='tree_uni',
-        resample_n=1000
+        boot_n=1000
     )
 
     # Check first resample
@@ -356,12 +356,12 @@ Parallel bootstrap for large datasets::
 
     boot_results = RDSBootOptimizedParallel(
         data=rds_data,
-        respondent_id_col='ID',
-        seed_id_col='S_ID',
-        seed_col='SEED',
-        recruiter_id_col='R_ID',
+        respondent_id='ID',
+        seed_id='S_ID',
+        seed='SEED',
+        recruiter_id='R_ID',
         type='tree_uni',
-        resample_n=10000,
+        boot_n=10000,
         n_cores=8
     )
 
@@ -423,7 +423,7 @@ Here's a complete pipeline from data loading to final results::
         data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
 
@@ -433,7 +433,7 @@ Here's a complete pipeline from data loading to final results::
         data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=1000
+        boot_n=1000
     )
 
     race_sex_table = RDStable(
@@ -442,17 +442,17 @@ Here's a complete pipeline from data loading to final results::
         data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         margins=1
     )
 
     # Regression analysis
     model = RDSlm(
-        data=rds_data,
         formula='Income ~ Age + C(Sex) + C(Race) + C(Education)',
+        data=rds_data,
         weight='WEIGHT',
         var_est='tree_uni',
-        resample_n=2000,
+        boot_n=2000,
         n_cores=4
     )
 
@@ -473,7 +473,7 @@ Here's a complete pipeline from data loading to final results::
     m = RDSmap(
         data=rds_data,
         seed_ids=seeds[:2],
-        waves=[0, 1, 2, 3],
+        wave=[0, 1, 2, 3],
         output_file='map.html',
         open_browser=True
     )

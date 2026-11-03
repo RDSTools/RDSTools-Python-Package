@@ -41,7 +41,7 @@ Calculate means with bootstrap resampling::
         x='age',
         data=rds_processed,
         var_est='tree_uni',
-        resample_n=1000
+        boot_n=1000
     )
 
 For faster processing, use parallel bootstrap::
@@ -50,7 +50,7 @@ For faster processing, use parallel bootstrap::
         x='age',
         data=rds_processed,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4  # Use 4 cores for parallel processing
     )
 
@@ -63,7 +63,7 @@ Generate frequency tables for categorical variables::
         x='Sex',
         data=rds_processed,
         var_est='tree_uni',
-        resample_n=1000
+        boot_n=1000
     )
 
     # Two-way table
@@ -72,7 +72,7 @@ Generate frequency tables for categorical variables::
         y='Race',
         data=rds_processed,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         margins=1  # row proportions
     )
 
@@ -83,19 +83,19 @@ Fit linear (``RDSlm``) and logistic (``RDSglm``) regression models::
 
     # Linear regression
     model = RDSlm(
-        data=rds_processed,
         formula='Income ~ Age + C(Sex) + C(Race)',
+        data=rds_processed,
         var_est='tree_uni',
-        resample_n=1000,
+        boot_n=1000,
         n_cores=4
     )
 
     # Logistic regression (binary outcome)
     logit_model = RDSglm(
-        data=rds_processed,
         formula='Employed ~ Age + C(Education)',
+        data=rds_processed,
         var_est='tree_uni',
-        resample_n=1000
+        boot_n=1000
     )
 
 Network Visualization
@@ -137,8 +137,7 @@ Create interactive maps showing participant locations::
     map_obj = RDSmap(
         data=rds_processed,
         seed_ids=seeds[:2],
-        waves=[0, 1, 2, 3],
+        wave=[0, 1, 2, 3],
         output_file='participant_map.html',
         open_browser=True
     )
-

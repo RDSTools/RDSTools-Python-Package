@@ -10,13 +10,43 @@ from scipy import stats
 from scipy.special import expit
 
 
+def _formula_all_vars(formula, data):
+    """Bare variable names referenced by a formula that are columns of `data`.
+
+    Python analogue of R's all.vars(formula): for 'M1_PURCHASE ~ C(sex) + AGE'
+    it returns ['AGE', 'M1_PURCHASE', 'sex'] -- the underlying columns, with any
+    C()/transformation wrappers stripped. Used to drop rows that are incomplete on
+    the model variables before fitting, exactly as R's
+    group[complete.cases(group[, all.vars(formula)]), ] does.
+    """
+    import ast
+    desc = patsy.ModelDesc.from_formula(formula)
+    cols = set()
+    for termlist in (desc.lhs_termlist, desc.rhs_termlist):
+        for term in termlist:
+            for factor in term.factors:
+                code = getattr(factor, "code", None) or factor.name()
+                try:
+                    tree = ast.parse(code, mode="eval")
+                    found = [n.id for n in ast.walk(tree)
+                             if isinstance(n, ast.Name) and n.id in data.columns]
+                    if found:
+                        cols.update(found)
+                    elif code in data.columns:
+                        cols.add(code)
+                except SyntaxError:
+                    if code in data.columns:
+                        cols.add(code)
+    return sorted(cols)
+
+
 class RDSRegressionResult:
     """Custom class that displays RDS regression results in a formatted way"""
 
     def __init__(self, coefficients, r_squared, f_statistic, formula, n_original,
                  n_analysis=None, is_weighted=False, var_est_method='naive', bootstrap_estimates=None,
                  node_counts=None, n_iterations=None, residual_std_error=None, results_object=None,
-                 df_resid=None, logistic_info=None, residual_bootstrap=False):
+                 df_resid=None, logistic_info=None, residual_bootstrap=False, robust_hc0=False):
 
         # Store calculated values as attributes
         self.coefficients = coefficients
@@ -35,6 +65,8 @@ class RDSRegressionResult:
         self.df_resid = df_resid
         self.logistic_info = logistic_info
         self.residual_bootstrap = residual_bootstrap
+        # HC0 labels: naive + weighted + scale_weight=True (as in R)
+        self.robust_hc0 = robust_hc0
 
         # Calculate node statistics if bootstrap data exists
         if node_counts:
@@ -109,7 +141,8 @@ class RDSRegressionResult:
             f_stat = self.f_statistic
             if not np.isnan(f_stat[0]):
                 f_pvalue = 1 - stats.f.cdf(f_stat[0], f_stat[1], f_stat[2])
-                lines.append(f"F-statistic: {f_stat[0]:.4f} with p-value: {f_pvalue:.4f}")
+                f_label = "Robust (HC0) Wald F-statistic:" if self.robust_hc0 else "F-statistic:"
+                lines.append(f"{f_label} {f_stat[0]:.4f} with p-value: {f_pvalue:.4f}")
 
         else:  # Logistic regression
             # Add deviance information for logistic regression
@@ -140,17 +173,18 @@ class RDSRegressionResult:
         weight_text = "Weighted" if self.is_weighted else "Not weighted"
 
         # Basic output (similar to mean.py format)
-        lines.append(f"n_Data                  {self.n_original}")
-        lines.append(f"n_Analysis              {round(self.n_analysis)}")
+        lines.append(f"Data_n                  {self.n_original}")
+        lines.append(f"Analysis_n              {round(self.n_analysis)}")
         lines.append(f"Weight                  {weight_text}")
-        lines.append(f"SE Method               {self.var_est_method}")
+        se_label = "Naive (HC0)" if self.robust_hc0 else self.var_est_method
+        lines.append(f"SE Method               {se_label}")
 
         # Bootstrap summary if available
         if self.n_iterations is not None and self.node_counts:
             lines.append("")
             lines.append("— Resample Summary —")
             lines.append(f"Bootstrap Type  {'Residual' if self.residual_bootstrap else 'Case'}")
-            lines.append(f"n_Iteration     {self.n_iterations}")
+            lines.append(f"Iteration_n     {self.n_iterations}")
             n_dropped = self.n_iterations - len(self.node_counts)
             lines.append(f"n_Dropped       {n_dropped}")
             lines.append("n_Resample      Mean    SD")
@@ -236,7 +270,7 @@ def _report_dropped_resamples(failures, n_requested, n_kept):
         skipped by the separation / perfect-fit filters are not errors and so are not in
         here; they are still reflected in the n_requested - n_kept total.
     n_requested : int
-        Number of iterations requested (resample_n).
+        Number of iterations requested (boot_n).
     n_kept : int
         Number of iterations retained and used for the standard errors.
     """
@@ -266,8 +300,8 @@ def _report_dropped_resamples(failures, n_requested, n_kept):
     warnings.warn(msg, RuntimeWarning, stacklevel=2)
 
 
-def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None,
-                  return_bootstrap_estimates=False, return_node_counts=False, res_boot=False):
+def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=None, n_cores=None,
+                  return_bootstrap_estimates=False, return_node_counts=False, residual_boot=True):
     """
     Linear Regression Modeling with Respondent Driven Sampling (RDS) Sample Data
 
@@ -281,21 +315,27 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
 
     Parameters:
     -----------
-    data : pandas.DataFrame
-        The output DataFrame from RDSdata
     formula : str
         Description of the model with dependent and independent variables. (e.g., "y ~ x1 + x2")
         The dependent variable must be numeric; a character/factor (binary) response raises a
         ValueError directing you to RDSglm.
+    data : pandas.DataFrame
+        The output DataFrame from RDSdata
     weight : str, optional
         Name of the weight variable.
         User specified weight variable for a weighted analysis.
         When set to None, the function performs an unweighted analysis.
+    scale_weight : bool, optional
+        If True (the default) and weight is given, the weights are rescaled so that
+        they sum to the sample size. Ignored when weight is None. When weights are
+        used with var_est='naive', standard errors of the regression coefficients come
+        from the sandwich estimator (HC0); with a bootstrap var_est, standard errors
+        are computed from the bootstrapped estimates of the regression coefficients.
     var_est : str, optional
         One of the bootstrap types or the delta (naive) method.
         By default, the function calculates naive standard errors.
         Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'
-    resample_n : int, optional
+    boot_n : int, optional
         Specifies the number of resample iterations.
         Note that this argument is None when var_est = 'naive'.
         Required for bootstrap methods, default 300
@@ -307,9 +347,10 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
         If True, return bootstrap coefficient estimates along with main results (only for bootstrap methods)
     return_node_counts : bool, optional
         If True, return sample size per iteration along with main results (only for bootstrap methods)
-    res_boot : bool, optional
-        If True, use a residual bootstrap instead of the default case (network) bootstrap.
-        Only valid with a bootstrap var_est method. The reported coefficient estimates are the
+    residual_boot : bool, optional
+        If True (the default), use a residual bootstrap; set to False to use the case
+        (network) bootstrap instead. Only applies when var_est is a bootstrap method;
+        ignored for naive standard errors. The reported coefficient estimates are the
         original (complete-case) fit betas and the standard errors are the standard deviation of
         the per-iteration betas (ddof=1), aggregated exactly as the case bootstrap does.
 
@@ -374,12 +415,12 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
             is_weighted : bool
                 Whether a weighted analysis was used.
             n_original : int
-                Total number of observations in the input data (printed as n_Data).
+                Total number of observations in the input data (printed as Data_n).
             n_analysis : int
                 Number of observations used in the analysis, after NA removal across all
-                formula terms (printed as n_Analysis).
+                formula terms (printed as Analysis_n).
             n_iterations : int or None
-                Number of resampling iterations REQUESTED (i.e. resample_n). None for
+                Number of resampling iterations REQUESTED (i.e. boot_n). None for
                 var_est='naive'.
             residual_bootstrap : bool
                 Whether the residual bootstrap was used instead of the case bootstrap.
@@ -397,7 +438,7 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
 
         There is no n_Dropped attribute: the printed value is derived as
         n_iterations - len(node_counts), i.e. the number of requested iterations that were
-        discarded (fit failure, or the degenerate perfect-fit filter under res_boot).
+        discarded (fit failure, or the degenerate perfect-fit filter under residual_boot).
         Dropped iterations are excluded from the standard errors, the averaged model-fit
         statistics, and the resample summary.
 
@@ -434,11 +475,11 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
                        degree = "Degree")
 
     # Run the model using data preprocessed by RDSData
-    out = RDSlm(data = rds_data,
-                        formula = "Age~Sex",
+    out = RDSlm(formula = "Age~Sex",
+                data = rds_data,
                         weight = 'WEIGHT',
                         var_est = 'chain',
-                        resample_n = 100)
+                        boot_n = 100)
     print(out)
     """
     # CPU core count check
@@ -449,20 +490,30 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
     # Valid bootstrap methods
     resample_methods = ['chain', 'tree_uni', 'tree_bi']
 
-    # Check if bootstrap is specified but not a valid method
-    if resample_n is not None and var_est not in resample_methods:
-        raise ValueError("resample_n argument should only be applied when var_est is a bootstrap method.")
-
-    # res_boot requires a bootstrap variance method
-    if res_boot and var_est not in resample_methods:
+    # var_est must be None, 'naive', or a bootstrap method
+    if var_est is not None and var_est != 'naive' and var_est not in resample_methods:
         raise ValueError(
-            "res_boot=True can only be used with a bootstrap var_est method "
-            "(e.g., 'chain', 'tree_uni', 'tree_bi')."
+            "Please specify one of the variance estimation methods: chain, tree_uni, tree_bi"
         )
 
-    # Default resample_n if bootstrap method is specified but resample_n is not
-    if resample_n is None and var_est in resample_methods:
-        resample_n = 300
+    # Check if bootstrap is specified but not a valid method
+    if boot_n is not None and var_est not in resample_methods:
+        raise ValueError("boot_n argument should only be applied when var_est is a bootstrap method.")
+
+    # residual_boot only matters for resampling; ignore it for naive (as in R)
+    if var_est not in resample_methods:
+        residual_boot = False
+
+    # Default boot_n if bootstrap method is specified but boot_n is not
+    if boot_n is None and var_est in resample_methods:
+        boot_n = 300
+
+    # Rescale the weight to mean 1 (so the weights sum to the sample size) before
+    # branching, so it applies to naive and bootstrap fits alike, as in R. Copy, so
+    # the caller's DataFrame is never mutated.
+    if weight is not None and scale_weight:
+        data = data.copy()
+        data[weight] = data[weight] / data[weight].mean()
 
     # Parse formula to get dependent variable
     formula_parts = formula.split('~')
@@ -491,13 +542,16 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
 
     # 1. Unweighted or weighted with naive variance estimation
     if var_est == 'naive' or var_est is None:
-        # Linear regression
+        # Linear regression. WLS weights are analytic/precision weights (the
+        # linear analogue of var_weights), matching R's lm(weights=).
         if weight is None:
             model = smf.ols(formula=formula, data=data_valid)
-            results = model.fit()
         else:
             model = smf.wls(formula=formula, data=data_valid, weights=data_valid[weight])
-            results = model.fit()
+
+        # Weighted fits use HC0 (White's heteroskedasticity-consistent / robust)
+        # standard errors; unweighted fits keep the model-based SEs.
+        results = model.fit(cov_type='HC0') if weight is not None else model.fit()
 
         # Extract coefficient table
         coef_df = results.summary2().tables[1].copy()
@@ -528,6 +582,7 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
             var_est_method="Naive" if var_est is None else var_est,
             residual_std_error=residual_std_error,
             df_resid=df_resid_val,
+            robust_hc0=(weight is not None and scale_weight),
             logistic_info=None
         )
 
@@ -554,24 +609,24 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
             # Use optimized parallel bootstrap
             boot_out = RDSBootOptimizedParallel(
                 data=data,
-                respondent_id_col='ID',
-                seed_id_col='S_ID',
-                seed_col='SEED',
-                recruiter_id_col='R_ID',
+                respondent_id='ID',
+                seed_id='S_ID',
+                seed='SEED',
+                recruiter_id='R_ID',
                 type=var_est,
-                resample_n=resample_n,
+                boot_n=boot_n,
                 n_cores=n_cores
             )
         else:
             # Use original bootstrap
             boot_out = RDSboot(
                 data=data,
-                respondent_id_col='ID',
-                seed_id_col='S_ID',
-                seed_col='SEED',
-                recruiter_id_col='R_ID',
+                respondent_id='ID',
+                seed_id='S_ID',
+                seed='SEED',
+                recruiter_id='R_ID',
                 type=var_est,
-                resample_n=resample_n
+                boot_n=boot_n
             )
 
         merged_data = pd.merge(data, boot_out, on='ID')
@@ -583,7 +638,7 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
         # are complete on all formula terms. Mapping those to respondent ID (IDs are
         # unique -> one-to-one) means draws missing a covariate in use carry no residual
         # and are filtered out below -- not only rows missing the response.
-        if res_boot:
+        if residual_boot:
             complete_idx = point_results.fittedvalues.index
             data_complete = data_valid.loc[complete_idx].copy()
             ids_complete = data_complete['ID'].to_numpy()
@@ -615,7 +670,7 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
 
-            if res_boot:
+            if residual_boot:
                 # ---- Additive residual bootstrap (PI procedure, linear) ----
                 # For each network resample: keep the complete-case draws, rebuild the
                 # resampled design from those original rows (duplicates included), and
@@ -706,7 +761,7 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
                         continue
 
         # One summary line for everything that was discarded.
-        _report_dropped_resamples(resample_failures, resample_n, len(node_counts))
+        _report_dropped_resamples(resample_failures, boot_n, len(node_counts))
 
         # Convert to DataFrame for easier handling
         bootstrap_df = pd.DataFrame(bootstrap_estimates)
@@ -770,12 +825,12 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
             var_est_method=var_est,
             bootstrap_estimates=bootstrap_estimates,
             node_counts=node_counts,
-            n_iterations=resample_n,
+            n_iterations=boot_n,
             residual_std_error=residual_std_error,
             results_object=point_results,
             df_resid=avg_df_resid,
             logistic_info=None,
-            residual_bootstrap=res_boot
+            residual_bootstrap=residual_boot
         )
 
         if return_bootstrap_estimates:
@@ -789,8 +844,8 @@ def RDSlm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=Non
     raise ValueError("Invalid var_est option provided. Use 'naive' or a bootstrap method.")
 
 
-def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=None,
-                   return_bootstrap_estimates=False, return_node_counts=False, res_boot=False):
+def RDSglm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=None, n_cores=None,
+                   return_bootstrap_estimates=False, return_node_counts=False, residual_boot=True):
     """
     Logistic Regression Modeling with Respondent Driven Sampling (RDS) Sample Data
 
@@ -818,21 +873,27 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
     Parameters:
     -----------
-    data : pandas.DataFrame
-        The output DataFrame from RDSdata
     formula : str
         Description of the model with dependent and independent variables. (e.g., "y ~ x1 + x2")
         The dependent variable must be binary; a numeric/continuous response raises a
         ValueError directing you to RDSlm.
+    data : pandas.DataFrame
+        The output DataFrame from RDSdata
     weight : str, optional
         Name of the weight variable.
         User specified weight variable for a weighted analysis.
         When set to None, the function performs an unweighted analysis.
+    scale_weight : bool, optional
+        If True (the default) and weight is given, the weights are rescaled so that
+        they sum to the sample size. Ignored when weight is None. When weights are
+        used with var_est='naive', standard errors of the regression coefficients come
+        from the sandwich estimator (HC0); with a bootstrap var_est, standard errors
+        are computed from the bootstrapped estimates of the regression coefficients.
     var_est : str, optional
         One of the bootstrap types or the delta (naive) method.
         By default, the function calculates naive standard errors.
         Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'
-    resample_n : int, optional
+    boot_n : int, optional
         Specifies the number of resample iterations.
         Note that this argument is None when var_est = 'naive'.
         Required for bootstrap methods, default 300
@@ -844,9 +905,10 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
         If True, return bootstrap coefficient estimates along with main results (only for bootstrap methods)
     return_node_counts : bool, optional
         If True, return sample size per iteration along with main results (only for bootstrap methods)
-    res_boot : bool, optional
-        If True, use a residual bootstrap instead of the default case (network)
-        bootstrap. Only valid with a bootstrap var_est method. The reported coefficient
+    residual_boot : bool, optional
+        If True (the default), use a residual bootstrap; set to False to use the case
+        (network) bootstrap instead. Only applies when var_est is a bootstrap method;
+        ignored for naive standard errors. The reported coefficient
         estimates are the original (complete-case) fit betas and the standard errors are the
         standard deviation of the per-iteration betas (ddof=1), aggregated exactly as the case
         bootstrap does.
@@ -920,12 +982,12 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
             is_weighted : bool
                 Whether a weighted analysis was used.
             n_original : int
-                Total number of observations in the input data (printed as n_Data).
+                Total number of observations in the input data (printed as Data_n).
             n_analysis : int
                 Number of observations used in the analysis, after NA removal across all
-                formula terms (printed as n_Analysis).
+                formula terms (printed as Analysis_n).
             n_iterations : int or None
-                Number of resampling iterations REQUESTED (i.e. resample_n). None for
+                Number of resampling iterations REQUESTED (i.e. boot_n). None for
                 var_est='naive'.
             residual_bootstrap : bool
                 Whether the residual bootstrap was used instead of the case bootstrap.
@@ -942,7 +1004,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
         There is no n_Dropped attribute: the printed value is derived as
         n_iterations - len(node_counts), i.e. the number of requested iterations that were
-        discarded (fit failure, or the separation filters under res_boot). Dropped
+        discarded (fit failure, or the separation filters under residual_boot). Dropped
         iterations are excluded from the standard errors, the averaged model-fit
         statistics, and the resample summary.
 
@@ -979,11 +1041,11 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                        degree = "Degree")
 
     # Run the model using data preprocessed by RDSData
-    out = RDSglm(data = rds_data,
-                         formula = "Sex~Age",
+    out = RDSglm(formula = "Sex~Age",
+                 data = rds_data,
                          weight = 'WEIGHT',
                          var_est = 'chain',
-                         resample_n = 100)
+                         boot_n = 100)
     print(out)
     """
     # CPU core count check
@@ -994,20 +1056,30 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
     # Valid bootstrap methods
     resample_methods = ['chain', 'tree_uni', 'tree_bi']
 
-    # Check if bootstrap is specified but not a valid method
-    if resample_n is not None and var_est not in resample_methods:
-        raise ValueError("resample_n argument should only be applied when var_est is a bootstrap method.")
-
-    # res_boot requires a bootstrap variance method
-    if res_boot and var_est not in resample_methods:
+    # var_est must be None, 'naive', or a bootstrap method
+    if var_est is not None and var_est != 'naive' and var_est not in resample_methods:
         raise ValueError(
-            "res_boot=True can only be used with a bootstrap var_est method "
-            "(e.g., 'chain', 'tree_uni', 'tree_bi')."
+            "Please specify one of the variance estimation methods: chain, tree_uni, tree_bi"
         )
 
-    # Default resample_n if bootstrap method is specified but resample_n is not
-    if resample_n is None and var_est in resample_methods:
-        resample_n = 300
+    # Check if bootstrap is specified but not a valid method
+    if boot_n is not None and var_est not in resample_methods:
+        raise ValueError("boot_n argument should only be applied when var_est is a bootstrap method.")
+
+    # residual_boot only matters for resampling; ignore it for naive (as in R)
+    if var_est not in resample_methods:
+        residual_boot = False
+
+    # Default boot_n if bootstrap method is specified but boot_n is not
+    if boot_n is None and var_est in resample_methods:
+        boot_n = 300
+
+    # Rescale the weight to mean 1 (so the weights sum to the sample size) before
+    # branching, so it applies to naive and bootstrap fits alike, as in R. Copy, so
+    # the caller's DataFrame is never mutated.
+    if weight is not None and scale_weight:
+        data = data.copy()
+        data[weight] = data[weight] / data[weight].mean()
 
     # Parse formula to get dependent variable
     formula_parts = formula.split('~')
@@ -1052,20 +1124,31 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
     # 1. Unweighted or weighted with naive variance estimation
     if var_est == 'naive' or var_est is None:
-        # Logistic regression using GLM instead of smf.logit for proper weighting
-        y, X = patsy.dmatrices(formula, data_valid, return_type='dataframe')
+        # Complete cases on the model variables, mirroring R's glm() na.omit: this
+        # keeps the outcome, design, and weight vector the same length.
+        data_fit = data_valid.dropna(subset=_formula_all_vars(formula, data_valid))
 
+        # Logistic regression using GLM instead of smf.logit for proper weighting
+        y, X = patsy.dmatrices(formula, data_fit, return_type='dataframe')
+
+        # var_weights (analytic/precision weights), NOT freq_weights: this keeps
+        # the real sample size and matches R's glm(weights=) plus
+        # sandwich::vcovHC. freq_weights would treat the weight as a replication
+        # count and inflate the effective n.
         if weight is None:
             model = sm.GLM(y, X, family=sm.families.Binomial())
         else:
-            model = sm.GLM(y, X, family=sm.families.Binomial(), freq_weights=data_valid[weight])
+            model = sm.GLM(y, X, family=sm.families.Binomial(), var_weights=data_fit[weight])
 
         # No penalized fallback here. A separated model has no finite MLE, and
         # substituting a ridge fit would report shrunken estimates alongside standard
         # errors that are not the MLE standard errors, with nothing in the output saying
         # so. There is no iteration to drop in the single-fit case, so the failure is
         # surfaced instead.
-        results = model.fit()
+        # Weighted fits use HC0 (White's heteroskedasticity-consistent / robust)
+        # standard errors, matching R's sandwich::vcovHC(type="HC0"); unweighted
+        # fits keep the model-based SEs.
+        results = model.fit(cov_type='HC0') if weight is not None else model.fit()
 
         # Extract coefficient table
         coef_df = results.summary2().tables[1].copy()
@@ -1106,6 +1189,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
             var_est_method="Naive" if var_est is None else var_est,
             residual_std_error=residual_std_error,
             df_resid=df_resid_val,
+            robust_hc0=(weight is not None and scale_weight),
             logistic_info=logistic_info
         )
 
@@ -1119,16 +1203,20 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
 
     # 2. Bootstrapped variance estimation
     elif var_est in resample_methods:
+        # Complete cases on the model variables (R's glm() na.omit) so the outcome,
+        # design, and weight vector stay the same length.
+        data_fit = data_valid.dropna(subset=_formula_all_vars(formula, data_valid))
+
         # Fit the model for point estimates (logistic, via GLM for proper weighting)
-        y, X = patsy.dmatrices(formula, data_valid, return_type='dataframe')
+        y, X = patsy.dmatrices(formula, data_fit, return_type='dataframe')
 
         if weight is None:
             point_model = sm.GLM(y, X, family=sm.families.Binomial())
         else:
-            point_model = sm.GLM(y, X, family=sm.families.Binomial(), freq_weights=data_valid[weight])
+            point_model = sm.GLM(y, X, family=sm.families.Binomial(), var_weights=data_fit[weight])
 
         # No penalized fallback here either. These betas are the reported Estimate column
-        # and, under res_boot, generate every p_hat, so a substituted ridge fit would
+        # and, under residual_boot, generate every p_hat, so a substituted ridge fit would
         # silently contaminate the point estimates and the whole residual bootstrap.
         point_results = point_model.fit()
 
@@ -1137,24 +1225,24 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
             # Use optimized parallel bootstrap
             boot_out = RDSBootOptimizedParallel(
                 data=data,
-                respondent_id_col='ID',
-                seed_id_col='S_ID',
-                seed_col='SEED',
-                recruiter_id_col='R_ID',
+                respondent_id='ID',
+                seed_id='S_ID',
+                seed='SEED',
+                recruiter_id='R_ID',
                 type=var_est,
-                resample_n=resample_n,
+                boot_n=boot_n,
                 n_cores=n_cores
             )
         else:
             # Use original bootstrap
             boot_out = RDSboot(
                 data=data,
-                respondent_id_col='ID',
-                seed_id_col='S_ID',
-                seed_col='SEED',
-                recruiter_id_col='R_ID',
+                respondent_id='ID',
+                seed_id='S_ID',
+                seed='SEED',
+                recruiter_id='R_ID',
                 type=var_est,
-                resample_n=resample_n
+                boot_n=boot_n
             )
 
         merged_data = pd.merge(data, boot_out, on='ID')
@@ -1166,7 +1254,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
         # all formula terms. Mapping those to respondent ID (IDs are unique -> one-to-one)
         # means draws missing a covariate in use carry no design row and are filtered out
         # below -- not only rows missing the response.
-        if res_boot:
+        if residual_boot:
             complete_idx = point_results.fittedvalues.index
             data_complete = data_valid.loc[complete_idx].copy()
             ids_complete = data_complete['ID'].to_numpy()
@@ -1198,7 +1286,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
 
-            if res_boot:
+            if residual_boot:
                 # ---- Residual bootstrap, logistic ----
                 # Because the outcome is binary, y* must be 0/1: p is estimated
                 # first. For each network
@@ -1250,7 +1338,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                         else:
                             w_boot = boot_df.loc[X_boot.index, weight]
                             resample_model = sm.GLM(y_star, X_boot, family=sm.families.Binomial(),
-                                                    freq_weights=w_boot)
+                                                    var_weights=w_boot)
 
                         # Drop separated resamples instead of silently penalizing them.
                         # A separated resample (e.g. a rare factor level whose y* is
@@ -1303,6 +1391,10 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
             else:
                 for resample_id in merged_data['RESAMPLE.N'].unique():
                     resample_data = merged_data[merged_data['RESAMPLE.N'] == resample_id]
+                    # Complete cases on the model variables, mirroring R's
+                    # group <- group[complete.cases(group[, all.vars(formula)]), ].
+                    # Keeps the design and weight vector the same length.
+                    resample_data = resample_data.dropna(subset=_formula_all_vars(formula, resample_data))
 
                     try:
                         # Logistic regression using GLM for proper weighting
@@ -1312,7 +1404,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                             resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial())
                         else:
                             resample_model = sm.GLM(y_resample, X_resample, family=sm.families.Binomial(),
-                                                    freq_weights=resample_data[weight])
+                                                    var_weights=resample_data[weight])
 
                         # Drop separated resamples instead of penalizing them, matching the
                         # residual branch. A separated resample (e.g. a sparse factor level
@@ -1359,7 +1451,7 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
                         continue
 
         # One summary line for everything that was discarded.
-        _report_dropped_resamples(resample_failures, resample_n, len(node_counts))
+        _report_dropped_resamples(resample_failures, boot_n, len(node_counts))
 
         # Convert to DataFrame for easier handling
         bootstrap_df = pd.DataFrame(bootstrap_estimates)
@@ -1431,12 +1523,12 @@ def RDSglm(data, formula, weight=None, var_est=None, resample_n=None, n_cores=No
             var_est_method=var_est,
             bootstrap_estimates=bootstrap_estimates,
             node_counts=node_counts,
-            n_iterations=resample_n,
+            n_iterations=boot_n,
             residual_std_error=residual_std_error,
             results_object=point_results,
             df_resid=avg_df_resid,
             logistic_info=logistic_info,
-            residual_bootstrap=res_boot
+            residual_bootstrap=residual_boot
         )
 
         if return_bootstrap_estimates:

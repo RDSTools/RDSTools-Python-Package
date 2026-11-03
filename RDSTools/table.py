@@ -243,8 +243,8 @@ class RDSTableResult:
         """Format the metadata section"""
         lines = []
 
-        lines.append(f"n_Data                  {round(self.n_original)}")
-        lines.append(f"n_Analysis              {round(self.n_analysis)}")
+        lines.append(f"Data_n                  {round(self.n_original)}")
+        lines.append(f"Analysis_n              {round(self.n_analysis)}")
 
         weight_text = "Weighted" if self.is_weighted else "Not weighted"
         lines.append(f"Weight                  {weight_text}")
@@ -254,7 +254,7 @@ class RDSTableResult:
         if self.n_iterations is not None and self.node_counts:
             lines.append("")
             lines.append("- Resample Summary -")
-            lines.append(f"n_Iteration     {self.n_iterations}")
+            lines.append(f"Iteration_n     {self.n_iterations}")
             n_dropped = self.n_iterations - len(self.node_counts)
             lines.append(f"n_Dropped       {n_dropped}")
             lines.append("n_Resample      Mean    SD")
@@ -298,7 +298,7 @@ class RDSTableResult:
         return "".join(formatted)
 
 
-def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, margins=3, n_cores=None,
+def RDStable(x, y=None, data=None, weight=None, var_est=None, boot_n=None, margins=3, n_cores=None,
              return_bootstrap_tables=False, return_node_counts=False):
     """
     Estimating one and two-way tables with respondent driven sampling sample data
@@ -325,7 +325,7 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
         One of the bootstrap types or the delta (naive) method.
         By default the function calculates naive standard errors.
         Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'
-    resample_n : int, optional
+    boot_n : int, optional
         Specifies the number of resample iterations.
         Note that this argument is None when var_est = 'naive'.
         Required for bootstrap methods, default 300
@@ -356,10 +356,10 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
             Information about the estimation:
             (1) SE method: variance estimation method
             (2) Weight: indicator of whether weighted analysis was used
-            (3) n_Data: total number of observations in the input data
-            (4) n_Analysis: number of observations used in the analysis
+            (3) Data_n: total number of observations in the input data
+            (4) Analysis_n: number of observations used in the analysis
                 (after NA removal on the table variable(s))
-            (5) n_Iteration: number of resampling iterations (if SE method is not 'naive')
+            (5) Iteration_n: number of resampling iterations (if SE method is not 'naive')
             (6) n_Dropped: number of bootstrap iterations skipped due to errors
                 (if SE method is not 'naive')
 
@@ -418,13 +418,13 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
     # One-way table
     out = RDStable(x="Sex", data=rds_data, weight='DEGREE',
                    var_est='chain',
-                   resample_n=100)
+                   boot_n=100)
     print(out)
 
     # Two-way table
     out = RDStable(x="Sex", y="Race", data=rds_data, weight='DEGREE',
                    var_est='chain',
-                   resample_n=100)
+                   boot_n=100)
     print(out)
     """
 
@@ -448,11 +448,11 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
 
     resample_methods = ["chain", "tree_uni", "tree_bi"]
 
-    if resample_n is not None and var_est not in resample_methods:
-        raise ValueError("resample_n should only be used with bootstrap methods.")
+    if boot_n is not None and var_est not in resample_methods:
+        raise ValueError("boot_n should only be used with bootstrap methods.")
 
-    if resample_n is None and var_est in resample_methods:
-        resample_n = 300
+    if boot_n is None and var_est in resample_methods:
+        boot_n = 300
 
     # One-way table
     if len(variables) == 1:
@@ -466,7 +466,7 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
                 return result, []
             return result
         else:
-            return compute_bootstrap_one_way(variables[0], data, weight, var_est, resample_n, n_cores,
+            return compute_bootstrap_one_way(variables[0], data, weight, var_est, boot_n, n_cores,
                                              formula_str, return_bootstrap_tables, return_node_counts)
 
     # Two-way table
@@ -481,7 +481,7 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, resample_n=None, m
                 return result, []
             return result
         else:
-            return compute_bootstrap_two_way(variables[0], variables[1], data, weight, var_est, resample_n, margins,
+            return compute_bootstrap_two_way(variables[0], variables[1], data, weight, var_est, boot_n, margins,
                                              n_cores, formula_str, return_bootstrap_tables, return_node_counts)
 
 
@@ -536,7 +536,7 @@ def compute_naive_one_way(variable, data, weight, x):
     )
 
 
-def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cores, x,
+def compute_bootstrap_one_way(variable, data, weight, var_est, boot_n, n_cores, x,
                               return_bootstrap_tables=False, return_node_counts=False):
     """Compute proportions and SEs for a one-way table using bootstrap methods.
 
@@ -559,23 +559,23 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
     if n_cores is not None:
         boot_results = RDSBootOptimizedParallel(
             data=data,
-            respondent_id_col='ID',
-            seed_id_col='S_ID',
-            seed_col='SEED',
-            recruiter_id_col='R_ID',
+            respondent_id='ID',
+            seed_id='S_ID',
+            seed='SEED',
+            recruiter_id='R_ID',
             type=var_est,
-            resample_n=resample_n,
+            boot_n=boot_n,
             n_cores=n_cores
         )
     else:
         boot_results = RDSboot(
             data=data,
-            respondent_id_col='ID',
-            seed_id_col='S_ID',
-            seed_col='SEED',
-            recruiter_id_col='R_ID',
+            respondent_id='ID',
+            seed_id='S_ID',
+            seed='SEED',
+            recruiter_id='R_ID',
             type=var_est,
-            resample_n=resample_n
+            boot_n=boot_n
         )
 
     merged = pd.merge(data, boot_results, on='ID')
@@ -584,7 +584,7 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
     bootstrap_props = []
     node_counts = []
 
-    for i in range(1, resample_n + 1):
+    for i in range(1, boot_n + 1):
         try:
             sample = merged[merged['RESAMPLE.N'] == i]
 
@@ -634,7 +634,7 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, resample_n, n_cor
         var_est_method=var_est,
         bootstrap_tables=bootstrap_props,
         node_counts=node_counts,
-        n_iterations=resample_n,
+        n_iterations=boot_n,
     )
 
     if return_bootstrap_tables:
@@ -730,7 +730,7 @@ def compute_naive_two_way(var1, var2, data, weight, margins, x):
     )
 
 
-def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, margins, n_cores, x,
+def compute_bootstrap_two_way(var1, var2, data, weight, var_est, boot_n, margins, n_cores, x,
                               return_bootstrap_tables=False, return_node_counts=False):
     """Compute proportions and SEs for a two-way table using bootstrap methods.
 
@@ -763,23 +763,23 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
     if n_cores is not None:
         boot_results = RDSBootOptimizedParallel(
             data=data,
-            respondent_id_col='ID',
-            seed_id_col='S_ID',
-            seed_col='SEED',
-            recruiter_id_col='R_ID',
+            respondent_id='ID',
+            seed_id='S_ID',
+            seed='SEED',
+            recruiter_id='R_ID',
             type=var_est,
-            resample_n=resample_n,
+            boot_n=boot_n,
             n_cores=n_cores
         )
     else:
         boot_results = RDSboot(
             data=data,
-            respondent_id_col='ID',
-            seed_id_col='S_ID',
-            seed_col='SEED',
-            recruiter_id_col='R_ID',
+            respondent_id='ID',
+            seed_id='S_ID',
+            seed='SEED',
+            recruiter_id='R_ID',
             type=var_est,
-            resample_n=resample_n
+            boot_n=boot_n
         )
 
     merged = pd.merge(data, boot_results, on='ID')
@@ -788,7 +788,7 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
     bootstrap_tables = []
     node_counts = []
 
-    for i in range(1, resample_n + 1):
+    for i in range(1, boot_n + 1):
         try:
             sample = merged[merged['RESAMPLE.N'] == i]
 
@@ -844,7 +844,7 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, resample_n, mar
         var_est_method=var_est,
         bootstrap_tables=bootstrap_tables,
         node_counts=node_counts,
-        n_iterations=resample_n,
+        n_iterations=boot_n,
         margins=margins,
         cross_tab=original_cross_tab
     )

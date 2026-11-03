@@ -151,7 +151,7 @@ result = RDSmean(
     data=rds_data,
     weight='WEIGHT',
     var_est='chain',
-    resample_n=1000
+    boot_n=1000
 )
 
 # With optional returns
@@ -159,7 +159,7 @@ result, bootstrap_means = RDSmean(
     x='Age',
     data=rds_data,
     var_est='chain',
-    resample_n=1000,
+    boot_n=1000,
     return_bootstrap_means=True
 )
 
@@ -168,7 +168,7 @@ result, bootstrap_means, node_counts = RDSmean(
     x='Age',
     data=rds_data,
     var_est='chain', 
-    resample_n=1000,
+    boot_n=1000,
     return_bootstrap_means=True,
     return_node_counts=True
 )
@@ -186,7 +186,7 @@ result = RDStable(
     x="Sex",
     data=rds_data,
     var_est='chain',
-    resample_n=1000
+    boot_n=1000
 )
 
 # Two-way table
@@ -195,7 +195,7 @@ result = RDStable(
     y="Race", 
     data=rds_data,
     var_est='chain',
-    resample_n=1000,
+    boot_n=1000,
     margins=1  # row proportions
 )
 
@@ -205,7 +205,7 @@ result, bootstrap_tables = RDStable(
     y="Race",
     data=rds_data,
     var_est='chain',
-    resample_n=1000,
+    boot_n=1000,
     return_bootstrap_tables=True
 )
 ```
@@ -217,7 +217,7 @@ Regression modeling with Respondent-Driven Sampling (RDS) sample data is split i
 - **`RDSlm()`** — linear regression for a **numeric (continuous)** outcome (mimics R's `lm`).
 - **`RDSglm()`** — logistic regression for a **binary** outcome (mimics R's `glm` with `family = binomial`).
 
-Each function fits only its own model type: passing a binary/categorical outcome to `RDSlm` (or a numeric/continuous outcome to `RDSglm`) raises a `ValueError` pointing you to the other function. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. For weighted naive fits, standard errors are HC0 (heteroskedasticity-consistent) robust standard errors; unweighted naive fits use model-based standard errors, and bootstrap standard errors are the standard deviation of the resampled estimates. The formula syntax follows R-style/patsy conventions.
+Each function fits only its own model type: passing a binary/categorical outcome to `RDSlm` (or a numeric/continuous outcome to `RDSglm`) raises a `ValueError` pointing you to the other function. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. `var_est` must be `None`, `'naive'`, `'chain'`, `'tree_uni'` or `'tree_bi'`; any other value raises a `ValueError`. For weighted naive fits, standard errors are HC0 (heteroskedasticity-consistent) robust standard errors (labelled `Naive (HC0)` in the output when `scale_weight=True`, the default); unweighted naive fits use model-based standard errors, and bootstrap standard errors are the standard deviation of the resampled estimates. The formula syntax follows R-style/patsy conventions.
 
 #### Linear regression — `RDSlm`
 
@@ -226,29 +226,29 @@ from RDSTools import RDSlm
 
 # Linear regression (continuous dependent variable)
 result = RDSlm(
-    data=rds_data,
     formula="Outcome_cont ~ Age + Sex",
+    data=rds_data,
     weight='WEIGHT',
     var_est='chain',
-    resample_n=1000
+    boot_n=1000
 )
 
 # Use C() to explicitly mark categorical predictors
 # This matters for numeric codes: Race is stored as 1/2/3 and would
 # otherwise be treated as a continuous predictor
 result = RDSlm(
-    data=rds_data,
     formula="Outcome_cont ~ Age + Sex + C(Race)",
+    data=rds_data,
     var_est='chain',
-    resample_n=1000
+    boot_n=1000
 )
 
 # With optional returns
 result, bootstrap_estimates = RDSlm(
-    data=rds_data,
     formula="Outcome_cont ~ Age + Sex",
+    data=rds_data,
     var_est='chain',
-    resample_n=1000,
+    boot_n=1000,
     return_bootstrap_estimates=True
 )
 ```
@@ -260,19 +260,19 @@ from RDSTools import RDSglm
 
 # Logistic regression (binary dependent variable)
 result = RDSglm(
-    data=rds_data,
     formula="Sex ~ Age + C(Race)",
+    data=rds_data,
     var_est='chain',
-    resample_n=1000
+    boot_n=1000
 )
 
 # Outcome_cat is already coded 0/1 and is left as supplied
 result = RDSglm(
-    data=rds_data,
     formula="Outcome_cat ~ Age + Sex",
+    data=rds_data,
     weight='WEIGHT',
     var_est='chain',
-    resample_n=1000
+    boot_n=1000
 )
 ```
 
@@ -283,15 +283,16 @@ A two-level outcome is coded so that the alphabetically-first level is the basel
 - You want to ensure proper dummy variable creation
 - Variables might be interpreted as continuous otherwise
 
-**Residual bootstrap (`res_boot=True`):** an alternative to the default case bootstrap, available with any resampling `var_est`. Useful when categorical predictors have enough missingness that levels drop out of resamples. Both options report the same coefficients and differ only in the standard errors — in `RDSglm` the outcome is regenerated from the fitted model, which assumes the model is correct and typically yields smaller SEs, so state which one you used. See the [full documentation](https://rdstools-python-package.readthedocs.io/en/latest/) for details.
+**Residual vs. case bootstrap (`residual_boot`):** with a resampling `var_est`, `RDSlm` and `RDSglm` use the residual bootstrap by default (`residual_boot=True`, as in R). Set `residual_boot=False` to use the case (network) bootstrap instead. `residual_boot` is ignored for naive standard errors. Both options report the same coefficients and differ only in the standard errors. The residual bootstrap is useful when categorical predictors have enough missingness that levels drop out of resamples. In `RDSglm` it regenerates the outcome from the fitted model, which assumes the model is correct and typically yields smaller SEs, so state which one you used. See the [full documentation](https://rdstools-python-package.readthedocs.io/en/latest/) for details.
 
 ```python
+# Case (network) bootstrap instead of the default residual bootstrap
 result = RDSglm(
-    data=rds_data,
     formula="Sex ~ Age + C(Race)",
+    data=rds_data,
     var_est='chain',
-    resample_n=1000,
-    res_boot=True
+    boot_n=1000,
+    residual_boot=False
 )
 ```
 
@@ -305,12 +306,12 @@ from RDSTools import RDSboot
 # Bootstrap resampling
 boot_results = RDSboot(
     data=rds_data,
-    respondent_id_col='ID',
-    seed_id_col='S_ID', 
-    seed_col='SEED',
-    recruiter_id_col='R_ID',
+    respondent_id='ID',
+    seed_id='S_ID', 
+    seed='SEED',
+    recruiter_id='R_ID',
     type='tree_uni',
-    resample_n=1000
+    boot_n=1000
 )
 
 # Parallel bootstrap for better performance
@@ -318,12 +319,12 @@ from RDSTools import RDSBootOptimizedParallel
 
 boot_results = RDSBootOptimizedParallel(
     data=rds_data,
-    respondent_id_col='ID',
-    seed_id_col='S_ID',
-    seed_col='SEED',
-    recruiter_id_col='R_ID',
+    respondent_id='ID',
+    seed_id='S_ID',
+    seed='SEED',
+    recruiter_id='R_ID',
     type='tree_uni',
-    resample_n=1000,
+    boot_n=1000,
     n_cores=4
 )
 ```
@@ -390,7 +391,7 @@ G = RDSnetgraph(
 - `seed_ids` - List of seed IDs to include in the graph
 - `waves` - List of wave numbers to include in the graph
 - `variable` - Column name to color nodes by (optional; defaults to seed/non-seed coloring)
-- `category_colors` - List of colors for the categories of `variable`, in sorted category order. Must match the number of categories exactly
+- `colors` - List of colors for the categories of `variable`, in sorted category order. Must match the number of categories exactly
 - `title` - Plot title (default: empty)
 - `vertex_size_seed` - Size of seed nodes (default: 100)
 - `vertex_size` - Size of non-seed nodes (default: 90)
@@ -437,7 +438,7 @@ m = RDSmap(
     lat='Latitude',
     long='Longitude',
     seed_ids=['1', '2'],
-    waves=[0, 1, 2, 3],
+    wave=[0, 1, 2, 3],
     output_file='my_rds_map.html'
 )
 
@@ -447,7 +448,7 @@ m = RDSmap(
     lat='Latitude',
     long='Longitude',
     seed_ids=['1', '2', '3'],
-    waves=[0, 1, 2, 3, 4],
+    wave=[0, 1, 2, 3, 4],
     seed_color='red',
     seed_radius=7,
     recruit_color='blue',
@@ -465,8 +466,8 @@ m = RDSmap(
     lat='Latitude',
     long='Longitude',
     seed_ids=seeds[:3],
-    waves=waves[:4],
-    line_dashArray='5,6',  # Dashed lines
+    wave=waves[:4],
+    line_type='5,6',  # Dashed lines
     output_file='custom_map.html'
 )
 ```
@@ -475,14 +476,14 @@ m = RDSmap(
 - `lat` - Column name for latitude coordinates
 - `long` - Column name for longitude coordinates
 - `seed_ids` - List of seed IDs to display
-- `waves` - List of wave numbers to display (optional, defaults to all available waves)
+- `wave` - List of wave numbers to display (optional, defaults to all available waves)
 - `seed_color` - Color of seed markers (default: "navy")
 - `seed_radius` - Size of seed markers (default: 7)
 - `recruit_color` - Color of recruit markers (default: "dark orange")
 - `recruit_radius` - Size of recruit markers (default: 7)
 - `line_color` - Color of recruitment lines (default: "black")
 - `line_weight` - Thickness of recruitment lines (default: 2)
-- `line_dashArray` - Optional dash pattern for lines (e.g., '5,6')
+- `line_type` - Optional dash pattern for lines (e.g., '5,6')
 - `zoom_start` - Initial map zoom level (default: 5)
 - `output_file` - Name of HTML file to save (default: 'participant_map.html')
 - `open_browser` - Whether to open map in browser automatically (default: False)
@@ -497,7 +498,7 @@ result = RDSmean(
     x='Age',
     data=rds_data,
     var_est='tree_uni',
-    resample_n=2000,
+    boot_n=2000,
     n_cores=8  # Use 8 cores for parallel processing
 )
 ```
@@ -548,7 +549,7 @@ age_mean = RDSmean(
     data=rds_data,
     weight='WEIGHT',
     var_est='tree_uni',
-    resample_n=1000,
+    boot_n=1000,
     n_cores=4
 )
 print(age_mean)
@@ -559,28 +560,28 @@ sex_table = RDStable(
     data=rds_data,
     weight='WEIGHT',
     var_est='tree_uni',
-    resample_n=1000
+    boot_n=1000
 )
 print(sex_table)
 
 # 4. Run regression analysis
 model = RDSlm(
-    data=rds_data,
     formula='Outcome_cont ~ Age + Sex + C(Race)',
+    data=rds_data,
     weight='WEIGHT',
     var_est='tree_uni',
-    resample_n=1000,
+    boot_n=1000,
     n_cores=4
 )
 print(model)
 
 # 4b. Run logistic regression (binary outcome) with RDSglm
 logit = RDSglm(
-    data=rds_data,
     formula='Sex ~ Age + C(Race)',
+    data=rds_data,
     weight='WEIGHT',
     var_est='tree_uni',
-    resample_n=1000,
+    boot_n=1000,
     n_cores=4
 )
 print(logit)
@@ -689,6 +690,18 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 If you encounter any problems or have suggestions for improvements, please open an issue on GitHub.
 
 ## Changelog
+
+### Version 0.1.14
+Parameter names and defaults aligned with the R package. These are breaking changes: the old names no longer work.
+- `resample_n` renamed to `boot_n` in `RDSmean`, `RDStable`, `RDSlm`, `RDSglm`, `RDSboot` and `RDSBootOptimizedParallel`
+- `RDSboot` / `RDSBootOptimizedParallel`: `respondent_id_col`, `seed_id_col`, `seed_col`, `recruiter_id_col` renamed to `respondent_id`, `seed_id`, `seed`, `recruiter_id`
+- `RDSlm` / `RDSglm`: argument order is now `(formula, data, ...)`, as in R
+- `RDSlm` / `RDSglm`: `res_boot` renamed to `residual_boot` and now defaults to `True` (residual bootstrap); it is ignored for naive standard errors. Pass `residual_boot=False` for the previous case-bootstrap behaviour
+- `RDSlm` / `RDSglm`: an invalid `var_est` now raises `Please specify one of the variance estimation methods: chain, tree_uni, tree_bi`
+- `RDSlm` / `RDSglm`: `scale_weight` now rescales the weights before fitting for every `var_est`, not just naive; weighted naive fits with `scale_weight=True` are labelled `Naive (HC0)` (and, for `RDSlm`, `Robust (HC0) Wald F-statistic`)
+- `RDSmap`: `waves` renamed to `wave` and `line_dashArray` renamed to `line_type`
+- `RDSnetgraph`: `category_colors` renamed to `colors`
+- Output labels `n_Data`, `n_Analysis`, `n_Iteration` renamed to `Data_n`, `Analysis_n`, `Iteration_n`
 
 ### Version 0.1.13
 - `RDSlm` / `RDSglm`: weighted naive fits now report HC0 robust standard errors (and, for `RDSlm`, a robust Wald F)

@@ -192,14 +192,14 @@ def process_tree_bi1_resample_optimized(args):
 
 def single_resample_wrapper_optimized(args):
     """Wrapper for single resample using optimized bootstrap - now standalone"""
-    data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_idx = args
+    data, respondent_id, seed_id, seed, recruiter_id, type, resample_idx = args
 
     # Create working DataFrame with standardized column names for internal use
     data_boot = pd.DataFrame({
-        'respondent_id': data[respondent_id_col],
-        'seed_id': data[seed_id_col],
-        'seed': data[seed_col],
-        'recruiter_id': data[recruiter_id_col]
+        'respondent_id': data[respondent_id],
+        'seed_id': data[seed_id],
+        'seed': data[seed],
+        'recruiter_id': data[recruiter_id]
     })
 
     # BUILD FAST LOOKUP STRUCTURES (KEY OPTIMIZATION)
@@ -470,7 +470,7 @@ def single_resample_wrapper_optimized(args):
     return result
 
 
-def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_n,
+def RDSBootOptimizedParallel(data, respondent_id, seed_id, seed, recruiter_id, type, boot_n,
                              n_cores=2):
     """
     Parallelized Bootstrap Resampling for Respondent Driven Sampling (RDS)
@@ -487,17 +487,17 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
     -----------
     data : pd.DataFrame
         The input DataFrame containing RDS data
-    respondent_id_col : str
+    respondent_id : str
         Name of the column containing respondent IDs - A variable indicating respondent ID
-    seed_id_col : str
+    seed_id : str
         Name of the column containing seed IDs - A variable indicating seed ID
-    seed_col : str
+    seed : str
         Name of the column containing seed indicators - A variable indicating whether a particular respondent is seed or not
-    recruiter_id_col : str
+    recruiter_id : str
         Name of the column containing recruiter IDs - A variable indicating recruiter ID
     type : str
         One of the bootstrap methods: 'chain', 'tree_uni', 'tree_bi'.
-    resample_n : int
+    boot_n : int
         Specifies the number of resamples.
     n_cores : int, optional
         Number of cores to use for parallel processing. If None, uses all available cores. Default is 2.
@@ -535,27 +535,27 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
 
     # Run RDSBootOptimizedParallel with rds_data using 4 cores
     results = RDSBootOptimizedParallel(data = rds_data,
-                                      respondent_id_col = 'ID',
-                                      seed_id_col = 'S_ID',
-                                      seed_col = 'SEED',
-                                      recruiter_id_col = 'R_ID',
+                                      respondent_id = 'ID',
+                                      seed_id = 'S_ID',
+                                      seed = 'SEED',
+                                      recruiter_id = 'R_ID',
                                       type = 'chain',
-                                      resample_n = 100,
+                                      boot_n = 100,
                                       n_cores = 4)
     """
 
     # Validate that all required columns exist
-    required_cols = [respondent_id_col, seed_id_col, seed_col, recruiter_id_col]
+    required_cols = [respondent_id, seed_id, seed, recruiter_id]
     missing_cols = [col for col in required_cols if col not in data.columns]
     if missing_cols:
         raise ValueError(f"Missing columns in data: {missing_cols}")
 
     # Create working DataFrame with standardized column names for internal use
     data_boot = pd.DataFrame({
-        'respondent_id': data[respondent_id_col],
-        'seed_id': data[seed_id_col],
-        'seed': data[seed_col],
-        'recruiter_id': data[recruiter_id_col]
+        'respondent_id': data[respondent_id],
+        'seed_id': data[seed_id],
+        'seed': data[seed],
+        'recruiter_id': data[recruiter_id]
     })
 
     # Get all seeds for parallelization
@@ -574,7 +574,7 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
     if type == 'chain1':
         # Parallel + optimized chain1 processing
         tasks = []
-        for i in range(resample_n):
+        for i in range(boot_n):
             seed_ids = np.random.choice(all_seeds, size=len(all_seeds), replace=True)
             tasks.append((data_boot, seed_ids, i))
 
@@ -584,12 +584,12 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
     elif type == 'chain2':
         # Use optimized sequential version with resample-level parallelization
         print("Using optimized resample-level parallelization for resample_chain2")
-        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col,
-                                                   recruiter_id_col, type, resample_n, n_cores)
+        return RDSBootOptimizedSequentialResamples(data, respondent_id, seed_id, seed,
+                                                   recruiter_id, type, boot_n, n_cores)
 
     elif type == 'tree_uni1':
         # Parallel + optimized tree_uni1 processing
-        tasks = [(data_boot, all_seeds, i) for i in range(resample_n)]
+        tasks = [(data_boot, all_seeds, i) for i in range(boot_n)]
 
         with ProcessPoolExecutor(max_workers=n_cores) as executor:
             results_bootstrap_RDS = list(executor.map(process_tree_uni1_resample_optimized, tasks))
@@ -597,12 +597,12 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
     elif type == 'tree_uni2':
         # Use optimized sequential version with resample-level parallelization
         print("Using optimized resample-level parallelization for resample_tree_uni2")
-        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col,
-                                                   recruiter_id_col, type, resample_n, n_cores)
+        return RDSBootOptimizedSequentialResamples(data, respondent_id, seed_id, seed,
+                                                   recruiter_id, type, boot_n, n_cores)
 
     elif type == 'tree_bi1':
         # Parallel + optimized bidirectional tree processing
-        tasks = [(data_boot, i) for i in range(resample_n)]
+        tasks = [(data_boot, i) for i in range(boot_n)]
 
         with ProcessPoolExecutor(max_workers=n_cores) as executor:
             results_bootstrap_RDS = list(executor.map(process_tree_bi1_resample_optimized, tasks))
@@ -610,8 +610,8 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
     elif type == 'tree_bi2':
         # Use optimized sequential version with resample-level parallelization
         print("Using optimized resample-level parallelization for resample_tree_bi2")
-        return RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col,
-                                                   recruiter_id_col, type, resample_n, n_cores)
+        return RDSBootOptimizedSequentialResamples(data, respondent_id, seed_id, seed,
+                                                   recruiter_id, type, boot_n, n_cores)
 
     else:
         raise ValueError("Specify one of the bootstrap types: 'chain', 'tree_uni', 'tree_bi'")
@@ -631,8 +631,8 @@ def RDSBootOptimizedParallel(data, respondent_id_col, seed_id_col, seed_col, rec
         return pd.DataFrame(columns=['ID', 'RESAMPLE.N'])
 
 
-def RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type,
-                                        resample_n, n_cores=None):
+def RDSBootOptimizedSequentialResamples(data, respondent_id, seed_id, seed, recruiter_id, type,
+                                        boot_n, n_cores=None):
     """
     Optimized parallel processing across resamples using the dictionary-optimized bootstrap.
     """
@@ -640,8 +640,8 @@ def RDSBootOptimizedSequentialResamples(data, respondent_id_col, seed_id_col, se
         n_cores = mp.cpu_count()
 
     # Prepare arguments for parallel processing
-    tasks = [(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, i)
-             for i in range(resample_n)]
+    tasks = [(data, respondent_id, seed_id, seed, recruiter_id, type, i)
+             for i in range(boot_n)]
 
     with ProcessPoolExecutor(max_workers=n_cores) as executor:
         results = list(executor.map(single_resample_wrapper_optimized, tasks))
@@ -672,12 +672,12 @@ data = pd.read_csv("your_data.csv")
 # Use
 results = RDSBootOptimizedParallel(
     data=data,
-    respondent_id_col='ID', 
-    seed_id_col='S_ID',
-    seed_col='SEED', 
-    recruiter_id_col='R_ID',
+    respondent_id='ID', 
+    seed_id='S_ID',
+    seed='SEED', 
+    recruiter_id='R_ID',
     type='tree_uni',  # Gets both optimizations
-    resample_n=1000,
+    boot_n=1000,
     n_cores=8
 )
 

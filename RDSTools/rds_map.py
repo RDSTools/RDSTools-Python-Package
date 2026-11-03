@@ -101,14 +101,14 @@ def RDSmap(
     lat: str,
     long: str,
     seed_ids: Union[List[str], List[int]],
-    waves: Optional[List[int]] = None,
+    wave: Optional[List[int]] = None,
     seed_color: str = "#000080", #navy
     seed_radius: int = 7,
     recruit_color: str = "#FF8C00", #darkorange
     recruit_radius: int = 7,
     line_color: str = "black",
     line_weight: int = 2,
-    line_dashArray: Optional[str] = None,
+    line_type: Optional[str] = None,
     output_file: str = 'participant_map.html',
     zoom_start: int = 5,
     open_browser: bool = False
@@ -129,7 +129,7 @@ def RDSmap(
         Column name for longitude coordinates
     seed_ids : list of str or list of int
         List of seed IDs to display. Use get_available_seeds() to see available seeds.
-    waves : list of int, optional
+    wave : list of int, optional
         List of wave numbers to display. If not specified, all available waves are included.
         Use get_available_waves() to see available waves, or specify explicitly like
         list(range(0, 4)) or [0, 1, 2, 3] for waves 0-3.
@@ -145,7 +145,7 @@ def RDSmap(
         Color of lines connecting seeds and recruits
     line_weight : int, default 2
         Thickness of lines connecting seeds and recruits
-    line_dashArray : str, optional
+    line_type : str, optional
         Style of connecting lines (e.g., '5,6' for dashed lines)
     output_file : str, default 'participant_map.html'
         Name of the HTML file to save the map in current working directory
@@ -163,7 +163,7 @@ def RDSmap(
     Raises
     ------
     ValueError
-        If seed_ids or waves lists are empty
+        If seed_ids or wave lists are empty
         If coordinate columns are not found
         If no valid coordinates are found
 
@@ -191,7 +191,7 @@ def RDSmap(
     ...              lat="Latitude",
     ...              long="Longitude",
     ...              seed_ids=['1', '2'],
-    ...              waves=list(range(0, 3)))
+    ...              wave=list(range(0, 3)))
     >>> # Map saved to participant_map.html
     >>>
     >>> # Method 3: Using get_available_seeds to select specific seeds
@@ -203,7 +203,7 @@ def RDSmap(
     ...              lat="Latitude",
     ...              long="Longitude",
     ...              seed_ids=available_seeds[:4],  # First 4 seeds
-    ...              waves=list(range(0, 4)))       # Waves 0, 1, 2, 3
+    ...              wave=list(range(0, 4)))       # Waves 0, 1, 2, 3
     >>>
     >>> # Method 4: Using get_available_waves to check and select waves
     >>> available_waves = get_available_waves(rds_data)
@@ -214,7 +214,7 @@ def RDSmap(
     ...              lat="Latitude",
     ...              long="Longitude",
     ...              seed_ids=['1', '2', '3'],
-    ...              waves=available_waves[:4])  # Use first 4 available waves
+    ...              wave=available_waves[:4])  # Use first 4 available waves
     >>>
     >>> # Method 5: Combine both helper functions for maximum flexibility
     >>> available_seeds = get_available_seeds(rds_data)
@@ -224,31 +224,31 @@ def RDSmap(
     ...              lat="Latitude",
     ...              long="Longitude",
     ...              seed_ids=available_seeds[:2],    # First 2 seeds
-    ...              waves=available_waves[1:4])      # Waves 1, 2, 3 (skip wave 0)
+    ...              wave=available_waves[1:4])      # Waves 1, 2, 3 (skip wave 0)
     >>>
     >>> # Method 6: Full customization with R-style colors and aesthetics
     >>> out = RDSmap(rds_data,
     ...              lat="Latitude",
     ...              long="Longitude",
     ...              seed_ids=['1', '2', '3', '4'],
-    ...              waves=[0, 1, 2, 3],
+    ...              wave=[0, 1, 2, 3],
     ...              seed_color="red",
     ...              seed_radius=5,
     ...              recruit_color="darkred",
     ...              recruit_radius=3,
     ...              line_color="black",
     ...              line_weight=5,
-    ...              line_dashArray='5,6',
+    ...              line_type='5,6',
     ...              open_browser=True)  # Opens map in browser automatically
     """
     # Auto-populate waves if not specified
-    if waves is None:
-        waves = get_available_waves(data)
-        print(f"Waves not specified, using all available waves: {waves}")
+    if wave is None:
+        wave = get_available_waves(data)
+        print(f"Waves not specified, using all available waves: {wave}")
 
     # Input validation
-    if not seed_ids or not waves:
-        raise ValueError("seed_ids and waves must be non-empty lists")
+    if not seed_ids or not wave:
+        raise ValueError("seed_ids and wave must be non-empty lists")
 
     # Convert seed_ids to strings for consistency
     seed_ids = [str(sid) for sid in seed_ids]
@@ -276,7 +276,7 @@ def RDSmap(
         )
 
     # Get wave respondents from the seed-filtered data
-    wave_respondents = seed_filtered_data[seed_filtered_data['WAVE'].isin(waves)].copy()
+    wave_respondents = seed_filtered_data[seed_filtered_data['WAVE'].isin(wave)].copy()
 
     # Filter to valid coordinates
     valid_data = wave_respondents.dropna(subset=[lat, long])
@@ -364,7 +364,7 @@ def RDSmap(
                     color=line_color,
                     weight=line_weight,
                     opacity=0.7,
-                    dash_array=line_dashArray
+                    dash_array=line_type
                 ).add_to(m)
 
     # Add legend

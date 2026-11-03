@@ -16,7 +16,7 @@ def contrasting_label_color(face_color):
     """Return 'white' or 'black', whichever is readable on `face_color`.
 
     Node labels are drawn on top of the node, so a fixed black label becomes unreadable
-    on a dark fill (navy seeds being the obvious case). Relative luminance decides:
+    on a dark fill (e.g. a dark custom seed color). Relative luminance decides:
     dark fills get white text, light fills keep black.
     """
     try:
@@ -65,7 +65,13 @@ def hierarchical_layout(G, roots):
 
     Nodes are leveled by BFS distance from the given root(s) and spread
     horizontally within each level. Separate components (e.g. multiple
-    seeds) are placed side by side.
+    seeds) are packed into a GRID rather than a single horizontal row.
+
+    Packing every seed side by side in one row made the drawing extremely
+    wide and short once there were many seeds, so saving with
+    ``bbox_inches='tight'`` produced an extremely elongated image. Arranging
+    the components in an (almost) square grid keeps the overall aspect ratio
+    reasonable no matter how many seeds are selected.
 
     Parameters
     ----------
@@ -79,9 +85,10 @@ def hierarchical_layout(G, roots):
     dict
         Mapping of node id -> (x, y) position, compatible with nx.draw.
     """
-    pos = {}
+    import math
+
     visited_global = set()
-    x_offset = 0.0
+    components = []  # one entry per seed/component
 
     for root in roots:
         if root in visited_global or root not in G:
@@ -106,23 +113,52 @@ def hierarchical_layout(G, roots):
             level_groups.setdefault(lvl, []).append(node)
 
         max_width = max(len(nodes) for nodes in level_groups.values())
+        depth = max(level_groups.keys())  # deepest level (0-based)
 
+        # Component-local positions: x centred on 0, y = -level (top-down).
+        rel_pos = {}
         for lvl, nodes in level_groups.items():
             n = len(nodes)
             for i, node in enumerate(nodes):
-                x = x_offset + (i - (n - 1) / 2.0) + max_width / 2.0
-                y = -lvl
-                pos[node] = (x, y)
+                rel_pos[node] = (i - (n - 1) / 2.0, -lvl)
 
-        x_offset += max_width + 2.0
+        components.append({"rel_pos": rel_pos, "width": max_width, "depth": depth})
         visited_global.update(component_nodes)
+
+    pos = {}
+    h_gap = 2.0  # horizontal gap between components in a row
+    v_gap = 2.0  # vertical gap between rows
+
+    n_components = len(components)
+    if n_components:
+        # Roughly square grid: ceil(sqrt(n)) columns.
+        n_cols = max(1, int(math.ceil(math.sqrt(n_components))))
+
+        row_top = 0.0
+        idx = 0
+        while idx < n_components:
+            row = components[idx:idx + n_cols]
+            row_height = max(c["depth"] for c in row)  # in level units
+
+            cursor_x = 0.0
+            for c in row:
+                # Horizontal centre of this component within the row.
+                centre_x = cursor_x + c["width"] / 2.0
+                for node, (rx, ry) in c["rel_pos"].items():
+                    # ry runs 0..-depth; offset so each row's top sits at row_top.
+                    pos[node] = (centre_x + rx, row_top + ry)
+                cursor_x += c["width"] + h_gap
+
+            row_top -= (row_height + v_gap)
+            idx += n_cols
 
     # Any nodes not reachable from the given roots (shouldn't normally
     # happen, but fall back gracefully rather than crashing).
-    remaining = set(G.nodes()) - visited_global
+    remaining = set(G.nodes()) - set(pos.keys())
+    x_extra = 0.0
     for node in remaining:
-        pos[node] = (x_offset, 0.0)
-        x_offset += 2.0
+        pos[node] = (x_extra, v_gap)
+        x_extra += h_gap
 
     return pos
 
@@ -397,7 +433,7 @@ def validate_and_get_colors(unique_categories, custom_colors=None):
                 f"Variable has {n_categories} categories but default palette only has "
                 f"{len(color_palette)} colors. Categories beyond position {len(color_palette)} "
                 f"will recycle colors, which may cause visual confusion. "
-                f"Consider providing custom colors via the 'category_colors' parameter.",
+                f"Consider providing custom colors via the 'colors' parameter.",
                 UserWarning
             )
             # Extend palette by cycling
@@ -418,12 +454,12 @@ def RDSnetgraph(
         seed_ids: list,
         waves: list,
         variable: Optional[str] = None,
-        category_colors: Optional[List[str]] = None,
+        colors: Optional[List[str]] = None,
         title: Optional[str] = None,
         vertex_size_seed: int = 100,
         vertex_size: int = 90,
-        seed_color: str = "#000080",
-        nonseed_color: str = "#FF8C00",
+        seed_color: str = "#377EB8",
+        nonseed_color: str = "#E41A1C",
         edge_width: float = 1.5,
         label_size: int = 14,
         show_labels: bool = True,
@@ -451,14 +487,15 @@ def RDSnetgraph(
         A factor or character variable of interest for coloring nodes.
         For space considerations, use short names for categories.
         If not specified, nodes are colored by seed status (seed vs non-seed).
-    category_colors : list of str, optional
+    colors : list of str, optional
         Custom colors for each category in the variable. Must be provided in the same
         order as sorted category values (alphabetical/numerical order). Can be hex codes
-        (e.g., '#FF0000') or named colors (e.g., 'red'). Length must exactly match the
+        (e.g., '#E41A1C') or named colors (e.g., 'red'). Length must exactly match the
         number of unique categories in the variable. If not specified, uses the default
         20-color palette (see Notes for color order). Only used when 'variable' is specified.
     title : str, optional
-        A user-specified title for the network. By default, provides an empty title.
+        A user-specified title for the network. If not provided, a default
+        title showing only the selected wave(s) is used (seed IDs are omitted).
     vertex_size_seed : int, default 100
         Size of the vertices representing seeds in the plot. Given on the NetworkX
         scale (marker area in points^2); for igraph layouts it is scaled down
@@ -466,10 +503,10 @@ def RDSnetgraph(
     vertex_size : int, default 90
         Size of regular (non-seed) vertices in the plot. Same scaling note as
         vertex_size_seed.
-    seed_color : str, default "#000080" (navy)
+    seed_color : str, default "#377EB8" (blue)
         Color of seed vertices when variable is not specified.
         Overridden when variable is provided for grouping.
-    nonseed_color : str, default "#FF8C00" (dark orange)
+    nonseed_color : str, default "#E41A1C" (red)
         Color of non-seed vertices when variable is not specified.
         Overridden when variable is provided for grouping.
     edge_width : float, default 1.5
@@ -517,7 +554,7 @@ def RDSnetgraph(
     Notes
     -----
     Default Color Palette Order (20 colors):
-        When 'variable' is specified and 'category_colors' is not provided, categories
+        When 'variable' is specified and 'colors' is not provided, categories
         are colored using a 20-color palette in the following order (categories are
         sorted alphabetically/numerically first):
 
@@ -532,7 +569,7 @@ def RDSnetgraph(
             17. Light Red, 18. Light Blue, 19. Light Green, 20. Light Purple
 
         For more than 20 categories, colors will cycle (with a warning). Consider
-        providing custom colors via 'category_colors' for better visual distinction.
+        providing custom colors via 'colors' for better visual distinction.
 
     Examples
     --------
@@ -572,7 +609,7 @@ def RDSnetgraph(
     ...                   seed_ids=['1', '2'],
     ...                   waves=[0, 1, 2],
     ...                   variable='Race',
-    ...                   category_colors=['#FF6B6B', '#4ECDC4', '#45B7D1'])
+    ...                   colors=['#FF6B6B', '#4ECDC4', '#45B7D1'])
     >>>
     >>> # Method 4: Tree layout with NetworkX
     >>> out = RDSnetgraph(rds_data,
@@ -617,7 +654,7 @@ def RDSnetgraph(
             )
 
         # Validate and get color mapping
-        color_mapping = validate_and_get_colors(unique_categories, category_colors)
+        color_mapping = validate_and_get_colors(unique_categories, colors)
 
     # Build tree structure
     edges = filtered_data.to_dict('records')
@@ -640,6 +677,34 @@ def RDSnetgraph(
         )
 
 
+def _build_default_title(waves, variable=None):
+    """Build the default plot title.
+
+    Seed information is intentionally omitted (it was redundant); only the
+    wave selection is shown. Contiguous waves collapse to a range, e.g.
+    ``Recruitment Chain - Waves 0-3``.
+    """
+    try:
+        waves_sorted = sorted({int(w) for w in waves})
+        contiguous = (len(waves_sorted) > 1
+                      and waves_sorted == list(range(waves_sorted[0], waves_sorted[-1] + 1)))
+    except (ValueError, TypeError):
+        # Non-integer waves: fall back to a plain, unsorted-range listing.
+        waves_sorted = [str(w) for w in waves]
+        contiguous = False
+
+    if contiguous:
+        wave_part = f"Waves {waves_sorted[0]}\u2013{waves_sorted[-1]}"
+    else:
+        label = "Waves " if len(waves_sorted) != 1 else "Wave "
+        wave_part = label + ", ".join(str(w) for w in waves_sorted)
+
+    title = f"Recruitment Chain \u2014 {wave_part}"
+    if variable:
+        title += f" (grouped by {variable})"
+    return title
+
+
 def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mapping,
                           vertex_size, vertex_size_seed, seed_color, nonseed_color, edge_width,
                           label_size, title, figsize, show_plot, save_path, show_labels=True):
@@ -649,16 +714,9 @@ def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mappi
     if len(G.nodes()) == 0:
         raise ValueError("No nodes found for the selected criteria")
 
-    # Create title if not provided
+    # Create title if not provided (seed info omitted as redundant)
     if not title:
-        seed_str = ", ".join(seed_ids)
-        wave_str = ", ".join([str(w) for w in waves])
-        title = f"Network Graph for Seeds: {seed_str} and Waves: {wave_str}"
-        if variable:
-            title += f" (Grouped by: {variable})"
-
-    # Create figure
-    fig, ax = plt.subplots(figsize=figsize)
+        title = _build_default_title(waves, variable)
 
     # Find root nodes
     roots = [n for n, d in G.in_degree() if d == 0]
@@ -671,6 +729,9 @@ def _create_networkx_tree(root_nodes, df, seed_ids, waves, variable, color_mappi
 
     # Create hierarchical layout (pure Python, no Graphviz/pygraphviz required)
     pos = hierarchical_layout(G, roots)
+
+    # Create figure
+    fig, ax = plt.subplots(figsize=figsize)
 
     # Handle coloring
     if variable and color_mapping:
@@ -720,13 +781,9 @@ def _create_igraph_network(root_nodes, df, seed_ids, waves, layout_type, variabl
     layout_func = layout_map.get(layout_type, G.layout_fruchterman_reingold)
     graph_layout = layout_func()
 
-    # Create title if not provided
+    # Create title if not provided (seed info omitted as redundant)
     if not title:
-        seed_str = ", ".join(seed_ids)
-        wave_str = ", ".join([str(w) for w in waves])
-        title = f"Network Graph for Seeds: {seed_str} and Waves: {wave_str}"
-        if variable:
-            title += f" (Grouped by: {variable})"
+        title = _build_default_title(waves, variable)
 
     # Set up colors
     if variable and color_mapping:
@@ -850,7 +907,7 @@ def _apply_networkx_grouping(G, df, variable, color_mapping, pos, ax,
 
     if not node_to_group:
         _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed,
-                              '#000080', '#FF8C00', edge_width, label_size,
+                              '#377EB8', '#E41A1C', edge_width, label_size,
                               show_labels)
         return
 
@@ -888,7 +945,7 @@ def _draw_networkx_default(G, pos, ax, vertex_size, vertex_size_seed, seed_color
     nx.draw(G, pos, node_color=node_colors, node_size=node_sizes,
             with_labels=False, arrows=True, ax=ax, edge_color='black',
             width=edge_width)
-    # Labels drawn separately so dark nodes (e.g. navy seeds) get white text.
+    # Labels drawn separately so dark nodes (e.g. blue seeds) get white text.
     draw_labels_by_contrast(G, pos, ax, node_colors, font_size=label_size,
                             show_labels=show_labels)
 

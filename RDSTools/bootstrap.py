@@ -2,7 +2,7 @@ import pandas as pd
 import numpy as np
 import warnings
 
-def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, type, resample_n):
+def RDSboot(data, respondent_id, seed_id, seed, recruiter_id, type, boot_n):
     """
     Bootstrap Resampling for Respondent Driven Sampling (RDS)
 
@@ -13,17 +13,17 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
     -----------
     data : pd.DataFrame
         The input DataFrame containing RDS data
-    respondent_id_col : str
+    respondent_id : str
         Name of the column containing respondent IDs - A variable indicating respondent ID
-    seed_id_col : str
+    seed_id : str
         Name of the column containing seed IDs - A variable indicating seed ID
-    seed_col : str
+    seed : str
         Name of the column containing seed indicators - A variable indicating whether a particular respondent is seed or not
-    recruiter_id_col : str
+    recruiter_id : str
         Name of the column containing recruiter IDs - A variable indicating recruiter ID
     type : str
         One of the bootstrap methods: 'chain', 'tree_uni', 'tree_bi'.
-    resample_n : int
+    boot_n : int
         Specifies the number of resamples.
 
     Returns:
@@ -59,26 +59,26 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
 
     # Run RDSboot with rds_data
     results = RDSboot(data = rds_data,
-                     respondent_id_col = 'ID',
-                     seed_id_col = 'S_ID',
-                     seed_col = 'SEED',
-                     recruiter_id_col = 'R_ID',
+                     respondent_id = 'ID',
+                     seed_id = 'S_ID',
+                     seed = 'SEED',
+                     recruiter_id = 'R_ID',
                      type = 'chain',
-                     resample_n = 100)
+                     boot_n = 100)
     """
 
     # Validate that all required columns exist
-    required_cols = [respondent_id_col, seed_id_col, seed_col, recruiter_id_col]
+    required_cols = [respondent_id, seed_id, seed, recruiter_id]
     missing_cols = [col for col in required_cols if col not in data.columns]
     if missing_cols:
         raise ValueError(f"Missing columns in data: {missing_cols}")
 
     # Create working DataFrame with standardized column names for internal use
     data_boot = pd.DataFrame({
-        'respondent_id': data[respondent_id_col],
-        'seed_id': data[seed_id_col],
-        'seed': data[seed_col],
-        'recruiter_id': data[recruiter_id_col]
+        'respondent_id': data[respondent_id],
+        'seed_id': data[seed_id],
+        'seed': data[seed],
+        'recruiter_id': data[recruiter_id]
     })
 
     results_bootstrap_RDS = []
@@ -105,7 +105,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
 
             return pd.concat(empty_list, ignore_index=True) if empty_list else pd.DataFrame()
 
-        for i in range(resample_n):
+        for i in range(boot_n):
             results_bootstrap_RDS.append(resample_chain1(data_boot))
 
     elif type == 'chain2':
@@ -128,7 +128,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
 
             return data_df
 
-        for i in range(resample_n):
+        for i in range(boot_n):
             results_bootstrap_RDS.append(resample_chain2(data_boot))
 
     elif type == 'tree_uni1':
@@ -199,7 +199,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
 
             return pd.concat([seed_data, full_recruitment_data], ignore_index=True)
 
-        for i in range(resample_n):
+        for i in range(boot_n):
             results_bootstrap_RDS.append(tree_resample_one(data_boot))
 
     elif type == 'tree_uni2':
@@ -262,7 +262,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
 
             return results
 
-        for i in range(resample_n):
+        for i in range(boot_n):
             results_bootstrap_RDS.append(tree_resample_two(data_boot))
 
     elif type == 'tree_bi1':
@@ -323,7 +323,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
             results = pd.merge(chains_df, data_boot, on='respondent_id', how='inner')
             return results
 
-        for i in range(resample_n):
+        for i in range(boot_n):
             results_bootstrap_RDS.append(resample_bidirectional_one(data_boot))
 
     elif type == 'tree_bi2':
@@ -378,7 +378,7 @@ def RDSboot(data, respondent_id_col, seed_id_col, seed_col, recruiter_id_col, ty
             results = pd.merge(chains_df, data_boot, on='respondent_id', how='inner')
             return results
 
-        for i in range(resample_n):
+        for i in range(boot_n):
             results_bootstrap_RDS.append(resample_bidirectional_two(data_boot))
 
     else:
@@ -421,11 +421,11 @@ rds_data = RDSdata(data=data,
 # Run bootstrap with column names
 results = RDSboot(
     data=data,
-    respondent_id_col='ID', 
-    seed_id_col='S_ID',
-    seed_col='SEED', 
-    recruiter_id_col='R_ID',
+    respondent_id='ID', 
+    seed_id='S_ID',
+    seed='SEED', 
+    recruiter_id='R_ID',
     type='tree_uni', 
-    resample_n=100
+    boot_n=100
 )
 """

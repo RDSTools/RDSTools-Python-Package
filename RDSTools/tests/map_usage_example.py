@@ -34,7 +34,7 @@ seeds = get_available_seeds(processed_data)
 waves = get_available_waves(processed_data)
 
 # Create and open map
-RDSmap(processed_data, seeds, waves, open_browser=True)
+RDSmap(processed_data, lat="Latitude", long="Longitude", seed_ids=seeds, wave=waves, open_browser=True)
 
 ===========
 """
@@ -85,8 +85,10 @@ def basic_example():
     # Create map with all data
     m = RDSmap(
         data=processed_data,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=seeds,
-        waves=waves,
+        wave=waves,
         output_file='toy_data_full_map.html',
         open_browser=True
     )
@@ -127,8 +129,10 @@ def single_seed_example():
     # Create map for single seed
     m = RDSmap(
         data=processed_data,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=[selected_seed],
-        waves=waves,
+        wave=waves,
         output_file='single_seed_map.html',
         open_browser=True
     )
@@ -166,8 +170,10 @@ def first_three_waves_example():
     # Create map
     m = RDSmap(
         data=processed_data,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=seeds,
-        waves=waves,
+        wave=waves,
         output_file='early_waves_map.html',
         open_browser=True
     )
@@ -209,8 +215,10 @@ def multiple_seeds_example():
     # Create map
     m = RDSmap(
         data=processed_data,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=selected_seeds,
-        waves=waves,
+        wave=waves,
         output_file='multiple_seeds_map.html',
         open_browser=True
     )
@@ -252,10 +260,10 @@ def custom_coordinates_example():
     # Create map specifying coordinate columns explicitly
     m = RDSmap(
         data=processed_data,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=seeds,
-        waves=waves,
-        lat='Latitude',  # Default, but shown explicitly
-        long='Longitude',  # Default, but shown explicitly
+        wave=waves,
         output_file='custom_coords_map.html',
         open_browser=True
     )

@@ -19,7 +19,7 @@ from .rds_map import (
 from .network_graph import RDSnetgraph
 from .load_data import load_toy_data, get_toy_data_path, RDSToolsToyData
 
-__version__ = "0.1.11"
+__version__ = "0.1.14"
 __all__ = [
     "RDSdata",
     "RDSboot",
