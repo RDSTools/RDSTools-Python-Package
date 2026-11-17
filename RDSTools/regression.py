@@ -186,8 +186,8 @@ class RDSRegressionResult:
             lines.append(f"Bootstrap Type  {'Residual' if self.residual_bootstrap else 'Case'}")
             lines.append(f"Iteration_n     {self.n_iterations}")
             n_dropped = self.n_iterations - len(self.node_counts)
-            lines.append(f"n_Dropped       {n_dropped}")
-            lines.append("n_Resample      Mean    SD")
+            lines.append(f"Dropped_n       {n_dropped}")
+            lines.append("Resample_n      Mean    SD")
 
             node_sd = round(np.std(self.node_counts), 2) if self.node_counts else 'NA'
             lines.append(f"                {self.mean_nodes:.1f}   {node_sd}")
@@ -261,7 +261,7 @@ def _report_dropped_resamples(failures, n_requested, n_kept):
     Previously each failed iteration printed its own traceback message, so a normal
     run on data with sparse levels produced dozens of 'Error in bootstrap sample N'
     lines and looked broken -- even though discarding those iterations is the intended
-    behaviour and the count is already reported as n_Dropped.
+    behaviour and the count is already reported as Dropped_n.
 
     Parameters
     ----------
@@ -368,8 +368,7 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
           Iterations whose refit is a degenerate perfect fit are dropped (filtering step).
 
         Dropped iterations are excluded from the standard errors, the model-fit
-        statistics, and the resample summary, and are counted in n_Dropped. Default is
-        False.
+        statistics, and the resample summary, and are counted in Dropped_n.
 
     Returns:
     --------
@@ -436,7 +435,7 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
             mean_nodes, min_nodes, q1_nodes, median_nodes, q3_nodes, max_nodes
                 Descriptive summary of node_counts. All None for var_est='naive'.
 
-        There is no n_Dropped attribute: the printed value is derived as
+        There is no Dropped_n attribute: the printed value is derived as
         n_iterations - len(node_counts), i.e. the number of requested iterations that were
         discarded (fit failure, or the degenerate perfect-fit filter under residual_boot).
         Dropped iterations are excluded from the standard errors, the averaged model-fit
@@ -456,11 +455,11 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
 
     Notes
     -------
-    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
-    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-    ‘tree_bi’ selects ( s ) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+    ‘tree_bi’ selects ( s ) nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 
     Examples:
@@ -534,7 +533,7 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
     # RDSglm. Detect that here and stop with a clear pointer instead of silently doing
     # something else. nunique() excludes NaN, so introducing missingness into a binary
     # outcome does not inflate the level count.
-    if pd.api.types.is_categorical_dtype(data[y_var]) or data[y_var].nunique() <= 2:
+    if isinstance(data[y_var].dtype, pd.CategoricalDtype) or data[y_var].nunique() <= 2:
         raise ValueError(
             f"The response '{y_var}' looks categorical/binary (a logistic case). "
             f"RDSlm fits linear models only; use RDSglm for logistic regression."
@@ -551,7 +550,11 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
 
         # Weighted fits use HC0 (White's heteroskedasticity-consistent / robust)
         # standard errors; unweighted fits keep the model-based SEs.
-        results = model.fit(cov_type='HC0') if weight is not None else model.fit()
+        # use_t=True keeps t-statistics and t-distribution p-values (df = residual
+        # df) for the robust fit, as R does (pt(..., df = df.residual)). Without it
+        # statsmodels reports z / P>|z| for HC0, which the renaming below does not
+        # map, so the t and p columns would be dropped from the output.
+        results = model.fit(cov_type='HC0', use_t=True) if weight is not None else model.fit()
 
         # Extract coefficient table
         coef_df = results.summary2().tables[1].copy()
@@ -681,8 +684,8 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
                 # on (X*, y*) to get this iteration's betas; the standard errors are the
                 # empirical SD of those per-iteration betas, computed in aggregation
                 # exactly as for the case (network) bootstrap.
-                for resample_id in boot_out['RESAMPLE.N'].unique():
-                    drawn_ids_all = boot_out.loc[boot_out['RESAMPLE.N'] == resample_id, 'ID'].to_numpy()
+                for resample_id in boot_out['BOOT_N'].unique():
+                    drawn_ids_all = boot_out.loc[boot_out['BOOT_N'] == resample_id, 'ID'].to_numpy()
                     # Keep only drawn IDs that are complete cases (those with a residual).
                     drawn_ids = drawn_ids_all[np.isin(drawn_ids_all, resid_ids)]
                     if len(drawn_ids) == 0:
@@ -709,7 +712,7 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
                         # where F is undefined / explodes and the iteration carries no usable
                         # information. The dropped iteration is excluded from the SE (it
                         # never enters bootstrap_estimates), every fit statistic, and
-                        # node_counts, so it is counted in n_Dropped — mirroring how the
+                        # node_counts, so it is counted in Dropped_n — mirroring how the
                         # case method drops its degenerate (singular) resamples via fit errors.
                         if (not np.isfinite(resample_results.fvalue)
                                 or resample_results.rsquared >= 0.9999):
@@ -734,8 +737,8 @@ def RDSlm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=No
                         continue
 
             else:
-                for resample_id in merged_data['RESAMPLE.N'].unique():
-                    resample_data = merged_data[merged_data['RESAMPLE.N'] == resample_id]
+                for resample_id in merged_data['BOOT_N'].unique():
+                    resample_data = merged_data[merged_data['BOOT_N'] == resample_id]
 
                     try:
                         if weight is None:
@@ -931,8 +934,7 @@ def RDSglm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=N
           separation) are dropped (filtering step).
 
         Dropped iterations are excluded from the standard errors, the model-fit
-        statistics, and the resample summary, and are counted in n_Dropped. Default is
-        False.
+        statistics, and the resample summary, and are counted in Dropped_n.
 
     Returns:
     --------
@@ -1002,7 +1004,7 @@ def RDSglm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=N
             mean_nodes, min_nodes, q1_nodes, median_nodes, q3_nodes, max_nodes
                 Descriptive summary of node_counts. All None for var_est='naive'.
 
-        There is no n_Dropped attribute: the printed value is derived as
+        There is no Dropped_n attribute: the printed value is derived as
         n_iterations - len(node_counts), i.e. the number of requested iterations that were
         discarded (fit failure, or the separation filters under residual_boot). Dropped
         iterations are excluded from the standard errors, the averaged model-fit
@@ -1022,11 +1024,11 @@ def RDSglm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=N
 
     Notes
     -------
-    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
-    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-    ‘tree_bi’ selects ( s ) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+    ‘tree_bi’ selects ( s ) nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 
     Examples:
@@ -1099,7 +1101,7 @@ def RDSglm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=N
     # linear case and must be run through RDSlm. A response is treated as binary when it is
     # categorical/factor OR has at most two distinct non-null levels. nunique() excludes NaN,
     # so introducing missingness into a binary outcome does not inflate the level count.
-    if not (pd.api.types.is_categorical_dtype(data[y_var]) or data[y_var].nunique() <= 2):
+    if not (isinstance(data[y_var].dtype, pd.CategoricalDtype) or data[y_var].nunique() <= 2):
         raise ValueError(
             f"The response '{y_var}' looks numeric/continuous (a linear case). "
             f"RDSglm fits logistic models only; use RDSlm for linear regression."
@@ -1297,8 +1299,8 @@ def RDSglm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=N
                 # Refit the logistic model on (X*, y*), align the refit betas back to the
                 # original coefficient names, and aggregate the SE as the SD of the
                 # per-iteration betas — exactly as for the case (network) bootstrap.
-                for resample_id in boot_out['RESAMPLE.N'].unique():
-                    drawn_ids_all = boot_out.loc[boot_out['RESAMPLE.N'] == resample_id, 'ID'].to_numpy()
+                for resample_id in boot_out['BOOT_N'].unique():
+                    drawn_ids_all = boot_out.loc[boot_out['BOOT_N'] == resample_id, 'ID'].to_numpy()
                     # Keep only drawn IDs that are complete cases on all formula terms.
                     drawn_ids = drawn_ids_all[np.isin(drawn_ids_all, ids_complete)]
                     if len(drawn_ids) == 0:
@@ -1389,8 +1391,8 @@ def RDSglm(formula, data, weight=None, scale_weight=True, var_est=None, boot_n=N
                         continue
 
             else:
-                for resample_id in merged_data['RESAMPLE.N'].unique():
-                    resample_data = merged_data[merged_data['RESAMPLE.N'] == resample_id]
+                for resample_id in merged_data['BOOT_N'].unique():
+                    resample_data = merged_data[merged_data['BOOT_N'] == resample_id]
                     # Complete cases on the model variables, mirroring R's
                     # group <- group[complete.cases(group[, all.vars(formula)]), ].
                     # Keeps the design and weight vector the same length.

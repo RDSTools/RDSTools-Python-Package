@@ -136,8 +136,11 @@ Create interactive maps showing participant locations::
     # Create interactive map
     map_obj = RDSmap(
         data=rds_processed,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=seeds[:2],
         wave=[0, 1, 2, 3],
         output_file='participant_map.html',
         open_browser=True
     )
+

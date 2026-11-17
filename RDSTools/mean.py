@@ -144,9 +144,9 @@ class RDSResult(pd.DataFrame):
             lines.append("— Resample Summary —")
             lines.append(f"Iteration_n     {self._n_iterations}")
             n_dropped = self._n_iterations - len(self._node_counts)
-            lines.append(f"n_Dropped       {n_dropped}")
+            lines.append(f"Dropped_n       {n_dropped}")
             node_sd = round(float(np.std(self._node_counts)), 2) if self._node_counts else 'NA'
-            lines.append("                Mean    SD")
+            lines.append("Resample_n      Mean    SD")
             lines.append(f"                {self._mean_nodes:.1f}   {node_sd}")
             lines.append("                Min     1Q      Med     3Q      Max")
             lines.append(
@@ -363,7 +363,7 @@ def RDSmean(x, data, weight=None, var_est=None, boot_n=None, n_cores=None,
             (4) Analysis_n: number of observations used in the analysis
                 (after NA removal when ``na_rm=True``)
             (5) Iteration_n: number of resampling iterations (if SE method is not 'naive')
-            (6) n_Dropped: number of bootstrap iterations skipped due to errors
+            (6) Dropped_n: number of bootstrap iterations skipped due to errors
                 (if SE method is not 'naive')
 
         resample_summary
@@ -399,24 +399,26 @@ def RDSmean(x, data, weight=None, var_est=None, boot_n=None, n_cores=None,
     given resample consistent with the original sample (s).
 
     'chain' selects s seeds using SRSWR from all seeds in the original
-    sample and then all nodes in the chains created by each of the
-    resampled seeds are retained.
+    sample, and then retains all nodes in the chains created by each of
+    the resampled seeds.
 
     In the 'tree_uni' method, s seeds are selected using Simple Random
     Sampling with Replacement (SRSWR) from all seeds. For each selected
     seed, this method (A) checks its recruit counts, (B) selects SRSWR
-    of the recruits counts from all recruits identified in (A), and
-    (C) for each sampled recruit, this method repeats Steps A and B.
+    of the recruits counts from all recruits identified in Step A, and
+    (C) repeats Steps A and B for each sampled recruit in Step B.
     (D) Steps A, B, and C continue until reaching the last wave of
     each chain.
 
-    'tree_bi' selects s nodes from the recruitment chains using SRSWR.
-    For each selected node, it (A) checks its connected nodes (i.e.,
-    both recruiters and recruits) and their count, (B) from all
-    connected nodes identified in (A), performs SRSWR of the same node
-    count, and (C) for each selected node, performs steps A and B, but
-    does not resample already resampled nodes. (D) Steps A, B, and C
-    are repeated until the end of the chain.
+    'tree_bi' selects s nodes using SRSWR from anywhere in all
+    recruitment chains as seeds. For each selected node, it (A) checks
+    its connected nodes (i.e., both recruiters and recruits) and their
+    count, (B) selects SRSWR of the same node count from all connected
+    nodes identified in Step A, and (C) repeats Steps A and B for each
+    selected node in Step B, but does not resample already resampled
+    nodes. (D) Steps A, B, and C are repeated until reaching the end
+    point of each chain (i.e., either the seed or the recruits of the
+    last wave).
 
     References
     ----------
@@ -514,9 +516,9 @@ def RDSmean(x, data, weight=None, var_est=None, boot_n=None, n_cores=None,
     bootstrap_estimates = []  # list of float (numeric) or 1D array (categorical)
     node_counts = []
 
-    for resample_id in merged_data['RESAMPLE.N'].unique():
+    for resample_id in merged_data['BOOT_N'].unique():
         try:
-            group = merged_data[merged_data['RESAMPLE.N'] == resample_id]
+            group = merged_data[merged_data['BOOT_N'] == resample_id]
 
             # Apply same NA handling per resample
             gx_raw = group[x]

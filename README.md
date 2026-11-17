@@ -140,7 +140,7 @@ print(f"Max wave: {rds_data['WAVE'].max()}")
 
 ### Means
 
-Estimating mean with respondent driven sampling sample data. This function calculates weighted or unweighted means for a continuous variable. Standard errors are calculated using naive or resampling approaches from 'RDSboot'.
+Estimating mean with respondent driven sampling sample data. This function calculates weighted or unweighted means for either a continuous or a categorical variable (one proportion per level for categorical variables). Standard errors are calculated using naive or resampling approaches from 'RDSboot'.
 
 ```python
 from RDSTools import RDSmean
@@ -335,15 +335,15 @@ Three resampling methods are available. Each sets the number of seeds in a given
 
 #### Bootstrap Chain
 
-- **chain**: Selects (s) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+- **chain**: Selects (s) seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
 #### Resample Tree Unidirectional
 
-- **tree_uni**: (s) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+- **tree_uni**: (s) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
 #### Bootstrap Tree Bidirectional
 
-- **tree_bi**: Selects (s) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+- **tree_bi**: Selects (s) nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 ## Visualization
 
@@ -392,11 +392,11 @@ G = RDSnetgraph(
 - `waves` - List of wave numbers to include in the graph
 - `variable` - Column name to color nodes by (optional; defaults to seed/non-seed coloring)
 - `colors` - List of colors for the categories of `variable`, in sorted category order. Must match the number of categories exactly
-- `title` - Plot title (default: empty)
+- `title` - Plot title (default: generated from the selected waves, e.g. "Recruitment Chain — Waves 0–3", with "(grouped by …)" added when `variable` is set)
 - `vertex_size_seed` - Size of seed nodes (default: 100)
 - `vertex_size` - Size of non-seed nodes (default: 90)
-- `seed_color` - Color of seed nodes when `variable` is not used (default: "#000080", navy)
-- `nonseed_color` - Color of non-seed nodes when `variable` is not used (default: "#FF8C00", dark orange)
+- `seed_color` - Color of seed nodes when `variable` is not used (default: "#377EB8", blue)
+- `nonseed_color` - Color of non-seed nodes when `variable` is not used (default: "#E41A1C", red)
 - `edge_width` - Thickness of recruitment edges (default: 1.5)
 - `label_size` - Font size of node ID labels in points (default: 14); reduce on dense chains
 - `layout` - Graph layout: 'Spring' (default), 'Circular', 'Kamada-Kawai', 'Grid', 'Star', 'Random', or 'Tree'
@@ -671,10 +671,10 @@ For comprehensive documentation and examples:
 
 ## Citation
 
-If you use RDS Tools in your research, please cite:
+If you use RDSTools in your research, please cite:
 
 ```
-[Your citation here]
+Lee, S., Kim, J., & Yang, S. (2026). RDSTools (Version 1.0.0) [Python package]. https://github.com/RDSTools
 ```
 
 ## License
@@ -690,6 +690,14 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 If you encounter any problems or have suggestions for improvements, please open an issue on GitHub.
 
 ## Changelog
+
+### Version 0.1.15
+Further alignment with the R package. The first two items are breaking changes.
+- `RDSboot` / `RDSBootOptimizedParallel`: the resample-number output column `RESAMPLE.N` is renamed to `BOOT_N`, as in R. Code that filters on `RESAMPLE.N` must be updated
+- `RDSdata`: the `"drop"` option for `zero_degree` / `NA_degree` is removed, as in R; only `"mean"`, `"median"` and `"hotdeck"` are accepted
+- Output labels `n_Resample` and `n_Dropped` renamed to `Resample_n` and `Dropped_n`; `RDSmean` now labels its resample-size row
+- Descriptions of the `chain`, `tree_uni` and `tree_bi` bootstrap methods updated to match R (e.g. `tree_bi` starts from nodes anywhere in the recruitment chains and continues to either the seed or the last wave)
+- Docstring fixes: `RDSboot` returns an `ID` column (not `RESPONDENT_ID`); `RDStable` weights affect proportions as well as SEs; `residual_boot` default stated consistently as `True`
 
 ### Version 0.1.14
 Parameter names and defaults aligned with the R package. These are breaking changes: the old names no longer work.

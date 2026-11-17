@@ -25,7 +25,7 @@ Key Features
 **Data Processing**
     - ``RDSdata()`` - Process RDS survey data and create network structure
     - Automatic wave detection and seed identification
-    - Flexible degree imputation methods (mean, median, hotdeck, drop)
+    - Flexible degree imputation methods (mean, median, hotdeck)
 
 **Estimation**
     - ``RDSmean()`` - Calculate means with RDS-adjusted standard errors

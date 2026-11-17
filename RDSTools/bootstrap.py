@@ -30,18 +30,18 @@ def RDSboot(data, respondent_id, seed_id, seed, recruiter_id, type, boot_n):
     --------
     pd.DataFrame
         Returns a data frame consisting of the following elements:
-        RESPONDENT_ID : A variable indicating respondent ID
-        RESAMPLE.N : An indicator variable for each resample iteration
+        ID : A variable indicating respondent ID
+        BOOT_N : An indicator variable for each resample iteration
 
     Notes
     -----
     The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample ( s ).
 
-    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
-    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-    ‘tree_bi’ selects ( s ) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+    ‘tree_bi’ selects ( s ) nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
     Examples
     --------
@@ -386,21 +386,21 @@ def RDSboot(data, respondent_id, seed_id, seed, recruiter_id, type, boot_n):
 
     # Add resample number and format output
     for i, df in enumerate(results_bootstrap_RDS, 1):
-        df['RESAMPLE.N'] = i
+        df['BOOT_N'] = i
 
-    # Extract only RESPONDENT_ID and RESAMPLE.N
+    # Extract only ID and BOOT_N
     final_results = []
     for df in results_bootstrap_RDS:
         if not df.empty:
             final_results.append(pd.DataFrame({
                 'ID': df['respondent_id'],
-                'RESAMPLE.N': df['RESAMPLE.N']
+                'BOOT_N': df['BOOT_N']
             }))
 
     if final_results:
         return pd.concat(final_results, ignore_index=True)
     else:
-        return pd.DataFrame(columns=['ID', 'RESAMPLE.N'])
+        return pd.DataFrame(columns=['ID', 'BOOT_N'])
 
 
 # Example usage:

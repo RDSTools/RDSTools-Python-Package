@@ -147,6 +147,47 @@ def test_wave_calculation():
     print(f"  - Waves: {waves}")
 
 
+def test_numeric_column_with_blanks_stays_numeric():
+    """A numeric column holding blanks / "NA" strings must come out numeric.
+
+    Otherwise downstream functions treat it as categorical (e.g. RDSmean would
+    report one "mean" per distinct value instead of a single mean). Codes with
+    leading zeros (Census / FIPS, ZIP) must stay text, and so must real text.
+    """
+    toy_data = load_toy_data()
+    toy_data["AgeObj"] = toy_data["Age"].astype(object)
+    toy_data.loc[[3, 10], "AgeObj"] = ""
+    toy_data.loc[[5], "AgeObj"] = "NA"
+    toy_data["MixedText"] = toy_data["Sex"].astype(object)
+    toy_data.loc[0, "MixedText"] = 5
+    # Identifier codes with leading zeros (Census / FIPS, ZIP) must stay text
+    n = len(toy_data)
+    toy_data["Tract"] = pd.Series((["00001001", "00002002"] * n)[:n], dtype=object)
+    toy_data["Zip"] = pd.Series((["02134", "", "10001"] * n)[:n], dtype=object)
+
+    result = RDSdata(
+        data=toy_data,
+        unique_id="ID",
+        redeemed_coupon="CouponR",
+        issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
+        degree="Degree",
+        zero_degree="mean",
+        NA_degree="mean"
+    )
+
+    assert pd.api.types.is_numeric_dtype(result["AgeObj"]), \
+        "Numeric column with blanks should be numeric, got %s" % result["AgeObj"].dtype
+    assert result["AgeObj"].isna().sum() == 3, "Blanks / 'NA' should become missing"
+    assert not pd.api.types.is_numeric_dtype(result["MixedText"]), \
+        "A genuinely mixed text column must stay text"
+    assert result["Tract"].iloc[0] == "00001001", \
+        "Census-style codes must keep their leading zeros, got %r" % result["Tract"].iloc[0]
+    assert result["Zip"].iloc[0] == "02134", \
+        "ZIP codes must keep their leading zeros, got %r" % result["Zip"].iloc[0]
+
+    print("✓ test_numeric_column_with_blanks_stays_numeric passed")
+
+
 def run_all_tests():
     """Run all tests."""
     print("\n" + "=" * 60)
@@ -167,6 +208,9 @@ def run_all_tests():
         print()
 
         test_wave_calculation()
+        print()
+
+        test_numeric_column_with_blanks_stays_numeric()
         print()
 
         print("=" * 60)

@@ -16,8 +16,8 @@ Usage
 .. code-block:: python
 
     RDSnetgraph(data, seed_ids, waves, variable=None, colors=None, title=None,
-                vertex_size_seed=100, vertex_size=90, seed_color='#000080',
-                nonseed_color='#FF8C00', edge_width=1.5, label_size=14, show_labels=True,
+                vertex_size_seed=100, vertex_size=90, seed_color='#377EB8',
+                nonseed_color='#E41A1C', edge_width=1.5, label_size=14, show_labels=True,
                 layout='Spring', figsize=(14, 12), show_plot=True, save_path=None)
 
 .. _rdsnetgraph-arguments:
@@ -38,7 +38,7 @@ Arguments
     str, optional. Specifies the network layout algorithm to use. Default is 'Spring'. Available options:
 
     * **Spring**: Force-directed layout (default, uses igraph Fruchterman-Reingold algorithm). Good for general network visualization.
-    * **Tree**: Hierarchical tree layout (requires pygraphviz, uses NetworkX). Best for visualizing recruitment chains as a tree structure.
+    * **Tree**: Hierarchical tree layout (uses NetworkX; no Graphviz or pygraphviz needed). Best for visualizing recruitment chains as a tree structure.
     * **Circular**: Circular arrangement of nodes. Good for networks with cyclical patterns.
     * **Kamada-Kawai**: Force-directed layout with uniform edge lengths. Provides more uniform spacing than Spring.
     * **Grid**: Grid-based layout. Useful for ordered data.
@@ -58,10 +58,10 @@ Arguments
     int or float, optional. Size of seed vertices (nodes) in the network graph. Seeds are displayed larger to distinguish them. Default is 100.
 
 **seed_color**
-    str, optional. Color for seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#000080' (navy).
+    str, optional. Color for seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#377EB8' (blue).
 
 **nonseed_color**
-    str, optional. Color for non-seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#FF8C00' (dark orange).
+    str, optional. Color for non-seed nodes when not using the variable parameter for grouping. Accepts hex codes or named colors. Default is '#E41A1C' (red).
 
 **label_size**
     int, optional. Font size of the node ID labels, in points. Applies to every layout. Reduce it on dense recruitment chains where labels overlap. Default is 14.
@@ -89,7 +89,7 @@ Arguments
     float, optional. Width of edges (lines) connecting nodes in the recruitment network. Default is 1.5.
 
 **title**
-    str, optional. Title for the network graph. If not provided, a default title is automatically generated showing the seeds and waves included.
+    str, optional. Title for the network graph. If not provided, a default title is generated from the selected waves (e.g., "Recruitment Chain — Waves 0–3"), with "(grouped by *variable*)" appended when ``variable`` is set. Seed IDs are not included.
 
 **figsize**
     tuple of (int, int), optional. Figure size in inches as (width, height). Default is (14, 12).
@@ -309,7 +309,7 @@ Examples
     from RDSTools import RDSmap, get_available_seeds, get_available_waves, print_map_info
 
     # Check available data
-    print_map_info(rds_data, lat='Latitude', long='Longitude')
+    print_map_info(rds_data, lat_column='Latitude', lon_column='Longitude')
 
     # Get available seeds and waves
     seeds = get_available_seeds(rds_data)
@@ -399,11 +399,10 @@ Helper Functions
     Returns:
         - list of int: Sorted list of unique wave numbers
 
-**print_map_info(data, lat='Latitude', long='Longitude')**
+**print_map_info(data, lat_column='Latitude', lon_column='Longitude')**
     Print summary information about the RDS data for mapping, including available seeds, waves, and coordinate coverage.
 
     Parameters:
         - data (pandas.DataFrame): RDS data processed by RDSdata function
-        - lat (str): Name of latitude column to check
-        - long (str): Name of longitude column to check
-
+        - lat_column (str): Name of latitude column to check
+        - lon_column (str): Name of longitude column to check

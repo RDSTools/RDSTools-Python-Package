@@ -256,8 +256,8 @@ class RDSTableResult:
             lines.append("- Resample Summary -")
             lines.append(f"Iteration_n     {self.n_iterations}")
             n_dropped = self.n_iterations - len(self.node_counts)
-            lines.append(f"n_Dropped       {n_dropped}")
-            lines.append("n_Resample      Mean    SD")
+            lines.append(f"Dropped_n       {n_dropped}")
+            lines.append("Resample_n      Mean    SD")
 
             node_sd = round(np.std(self.node_counts), 2) if self.node_counts else 'NA'
             lines.append(f"                {self.mean_nodes:.1f}   {node_sd}")
@@ -320,7 +320,7 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, boot_n=None, margi
     weight : str, optional
         Name of the weight variable.
         User specified weight variable for a weighted analysis.
-        When set to NULL, the function performs an unweighted analysis.
+        When set to None, the function performs an unweighted analysis.
     var_est : str, optional
         One of the bootstrap types or the delta (naive) method.
         By default the function calculates naive standard errors.
@@ -360,7 +360,7 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, boot_n=None, margi
             (4) Analysis_n: number of observations used in the analysis
                 (after NA removal on the table variable(s))
             (5) Iteration_n: number of resampling iterations (if SE method is not 'naive')
-            (6) n_Dropped: number of bootstrap iterations skipped due to errors
+            (6) Dropped_n: number of bootstrap iterations skipped due to errors
                 (if SE method is not 'naive')
 
 
@@ -389,15 +389,15 @@ def RDStable(x, y=None, data=None, weight=None, var_est=None, boot_n=None, margi
     - Displays formatted output when printed
     - Contains proportions and standard errors from contingency table analysis
     - Uses actual unweighted counts for cell counts regardless of weighting
-    - Weights only affect standard error calculations
+    - Weights, when given, are used for both the proportions and their standard errors
 
     The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample ( s ).
 
-    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+    ‘chain’ selects ( s ) seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
-    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+    In the ‘tree_uni’ method, ( s ) seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-    ‘tree_bi’ selects ( s ) nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+    ‘tree_bi’ selects ( s ) nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 
     Examples
@@ -586,7 +586,7 @@ def compute_bootstrap_one_way(variable, data, weight, var_est, boot_n, n_cores, 
 
     for i in range(1, boot_n + 1):
         try:
-            sample = merged[merged['RESAMPLE.N'] == i]
+            sample = merged[merged['BOOT_N'] == i]
 
             # Proportions per resample: weighted iff a weight is given.
             # Mirrors R: xtabs(weight ~ var, resample) / sum(...)
@@ -790,7 +790,7 @@ def compute_bootstrap_two_way(var1, var2, data, weight, var_est, boot_n, margins
 
     for i in range(1, boot_n + 1):
         try:
-            sample = merged[merged['RESAMPLE.N'] == i]
+            sample = merged[merged['BOOT_N'] == i]
 
             if len(sample) == 0:
                 sample_props = pd.DataFrame(0.0, index=prop_table.index, columns=prop_table.columns)

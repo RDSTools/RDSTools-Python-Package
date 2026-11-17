@@ -72,11 +72,9 @@ def RDSdata(data, unique_id, redeemed_coupon, issued_coupons, degree, zero_degre
                        degree = "Degree")
     """
     # ---- 1. Data Preprocessing ----
-    # Suppress FutureWarning about pandas replace() downcasting deprecation
-    # In pandas 2.1+, replace() will stop automatically downcasting object types to numeric types
-    # This warning appears even though we explicitly call infer_objects() which will continue
-    # to handle the downcasting after the replace() behavior changes
-    # Our code will work the same way before and after the pandas update
+    # Treat blank / "NA"-style strings as missing. The FutureWarning silenced here
+    # is pandas' notice that replace() will stop downcasting; types are restored
+    # explicitly below instead.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", FutureWarning)
         data = data.replace({
@@ -84,7 +82,32 @@ def RDSdata(data, unique_id, redeemed_coupon, issued_coupons, degree, zero_degre
             "<NA>": pd.NA,
             "NA": pd.NA,
             "N/A": pd.NA
-        }).infer_objects(copy=False)
+        })
+
+    # Restore numeric types. A numeric column that held blanks or "NA" strings is
+    # left as object dtype by the replacement (infer_objects() does not convert an
+    # object column containing pd.NA). Downstream functions would then treat it as
+    # categorical -- e.g. RDSmean would report one "mean" per distinct value. So
+    # convert any text column whose non-missing values are all numeric, as R's
+    # read.csv would.
+    #
+    # Left as they are: columns with any non-numeric text; columns holding codes
+    # with leading zeros (e.g. Census / FIPS codes such as "00001001" or ZIP
+    # "02134"), where conversion would destroy the code; and the ID, coupon and
+    # degree inputs, which are handled explicitly below.
+    _id_inputs = {unique_id, redeemed_coupon, degree, *issued_coupons}
+    _leading_zero = r"^\s*[+-]?0\d"
+    for _col in data.columns:
+        if _col in _id_inputs or not (pd.api.types.is_object_dtype(data[_col])
+                                      or pd.api.types.is_string_dtype(data[_col])):
+            continue
+        _values = data[_col].dropna()
+        _text = _values[_values.map(lambda v: isinstance(v, str))]
+        if _text.str.contains(_leading_zero, regex=True).any():
+            continue  # identifier-style codes: keep as text
+        _converted = pd.to_numeric(data[_col], errors="coerce")
+        if _converted.notna().sum() == _values.size:
+            data[_col] = _converted
 
     if data[unique_id].isna().any():
         raise ValueError(
@@ -188,23 +211,6 @@ def RDSdata(data, unique_id, redeemed_coupon, issued_coupons, degree, zero_degre
     df_final["DEGREE"] = pd.to_numeric(df_final["DEGREE"], errors="coerce")
     zero_indices = df_final.index[df_final["DEGREE"] == 0].tolist()
 
-    # Collect rows to drop
-    rows_to_drop = []
-    if zero_degree == "drop":
-        rows_to_drop.extend(zero_indices)
-    if NA_degree == "drop":
-        rows_to_drop.extend(na_indices)
-
-    # Drop rows if specified
-    if rows_to_drop:
-        rows_to_drop = list(set(rows_to_drop))  # Remove duplicates
-        df_final = df_final.drop(rows_to_drop).reset_index(drop=True)
-        print(f"Dropped {len(rows_to_drop)} rows")
-
-        # Recalculate indices after dropping rows (for cases when imputation is selected for either)
-        na_indices = df_final.index[df_final["DEGREE"].isna()].tolist()
-        zero_indices = df_final.index[df_final["DEGREE"] == 0].tolist()
-
     valid_indices = df_final.index.difference(na_indices + zero_indices).tolist()
     valid_values = df_final.loc[valid_indices, "DEGREE"]
 
@@ -215,17 +221,14 @@ def RDSdata(data, unique_id, redeemed_coupon, issued_coupons, degree, zero_degre
             return [values.median()] * size
         elif method == "hotdeck":
             return np.random.choice(values, size=size, replace=True)
-        elif method == "drop":
-            return []  # No imputation needed for drop
         else:
             raise ValueError(f"Sorry, can not support your method: {method}")
 
-    # Only impute if not dropping
-    if zero_degree != "drop" and zero_indices:
+    if zero_indices:
         zero_imputation_values = get_imputation_values(zero_degree, valid_values, len(zero_indices))
         df_final.loc[zero_indices, "DEGREE"] = zero_imputation_values
 
-    if NA_degree != "drop" and na_indices:
+    if na_indices:
         na_imputation_values = get_imputation_values(NA_degree, valid_values, len(na_indices))
         df_final.loc[na_indices, "DEGREE"] = na_imputation_values
 

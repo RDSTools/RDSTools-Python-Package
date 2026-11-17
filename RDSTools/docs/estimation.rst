@@ -67,7 +67,7 @@ Returns
         (3) Data_n: total number of observations in the input data
         (4) Analysis_n: number of observations used in the analysis (after NA removal when ``na_rm=True``)
         (5) Iteration_n: number of resampling iterations (if SE method is not 'naive')
-        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
+        (6) Dropped_n: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
 
     resample_summary
         Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes
@@ -231,7 +231,7 @@ Returns
         (3) Data_n: total number of observations in the input data
         (4) Analysis_n: number of observations used in the analysis (after NA removal on the table variable(s))
         (5) Iteration_n: number of resampling iterations (if SE method is not 'naive')
-        (6) n_Dropped: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
+        (6) Dropped_n: number of bootstrap iterations skipped due to errors (if SE method is not 'naive')
 
     resample_summary
         Descriptive summary of resamples if var_est is not 'naive': mean, SD, min, quartiles, and max of resample sizes
@@ -445,7 +445,7 @@ Returns
             Summary of node_counts. All None when var_est is 'naive'.
 
     .. note::
-       There is no ``n_Dropped`` attribute. The printed value is derived as
+       There is no ``Dropped_n`` attribute. The printed value is derived as
        ``n_iterations - len(node_counts)`` -- the number of requested resamples that were
        discarded. See *Reporting resampled results* below.
 
@@ -459,11 +459,11 @@ Notes
 ~~~~~
 The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
 
-'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
-In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+'tree_bi' selects :math:`s` nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 
 .. _rdslm-reporting-resampled-results:
@@ -475,7 +475,7 @@ Two things to know when ``var_est`` is a resampling method.
 
 **Model fit statistics are averages.** R-squared, adjusted R-squared, the F-statistic, the residual standard error and the residual degrees of freedom are means over the resamples that were retained, not the fit statistics of your model. The coefficients themselves are always taken from the original fit, never averaged.
 
-**Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``n_Dropped`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
+**Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``Dropped_n`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
 
 .. _rdslm-examples:
 
@@ -649,7 +649,7 @@ Returns
             Summary of node_counts. All None when var_est is 'naive'.
 
     .. note::
-       There is no ``n_Dropped`` attribute. The printed value is derived as
+       There is no ``Dropped_n`` attribute. The printed value is derived as
        ``n_iterations - len(node_counts)`` -- the number of requested resamples that were
        discarded. See *Reporting resampled results* below.
 
@@ -663,11 +663,11 @@ Notes
 ~~~~~
 The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
 
-'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
-In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+'tree_bi' selects :math:`s` nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 
 .. _rdsglm-reporting-resampled-results:
@@ -679,7 +679,7 @@ Two things to know when ``var_est`` is a resampling method.
 
 **Model fit statistics are averages.** The null and residual deviances, the AIC and the residual degrees of freedom are means over the resamples that were retained, not the fit statistics of your model. The coefficients themselves are always taken from the original fit, never averaged.
 
-**Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``n_Dropped`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
+**Resamples can be dropped.** A resample that fails to fit, or that is degenerate and so carries no information, is discarded. Dropped resamples are excluded from the standard errors, from the averaged fit statistics, and from the resample summary. The count is reported as ``Dropped_n`` in the output, and a single warning summarises how many were dropped and why. A high proportion usually indicates a sparse factor level or very small resamples; collapsing sparse levels is the usual remedy.
 
 .. _rdsglm-examples:
 

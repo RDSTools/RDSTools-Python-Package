@@ -7,11 +7,11 @@ There are three bootstrap methods available: 'chain', 'tree_uni', 'tree_bi'
 
 The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
 
-'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample and then all nodes in the chains created by each of the resampled seeds are retained.
+'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
-In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in (A), and (C) for each sampled recruit, this method repeats Steps A and B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
+In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
-'tree_bi' selects :math:`s` nodes from the recruitment chains using SRSWR. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) from all connected nodes identified in (A), performs SRSWR of the same node count, and (C) for each selected node, performs steps A and B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until the end of the chain.
+'tree_bi' selects :math:`s` nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 
 RDSboot - Standard Bootstrap
@@ -63,8 +63,8 @@ Returns
 **pd.DataFrame**
     Returns a data frame consisting of the following elements:
 
-    * **RESPONDENT_ID**: A variable indicating respondent ID
-    * **RESAMPLE.N**: An indicator variable for each resample iteration
+    * **ID**: A variable indicating respondent ID
+    * **BOOT_N**: An indicator variable for each resample iteration
 
 .. _rdsboot-example:
 
@@ -141,8 +141,8 @@ Returns
 **pd.DataFrame**
     Returns a data frame consisting of the following elements:
 
-    * **RESPONDENT_ID**: A variable indicating respondent ID
-    * **RESAMPLE.N**: An indicator variable for each resample iteration
+    * **ID**: A variable indicating respondent ID
+    * **BOOT_N**: An indicator variable for each resample iteration
 
 .. _rdsbootoptimizedparallel-example:
 
@@ -174,11 +174,10 @@ The bootstrap results can be merged with the original data to examine resampled 
 .. code-block:: python
 
     # Get first bootstrap sample
-    sample_1 = boot_results[boot_results['RESAMPLE.N'] == 1]
+    sample_1 = boot_results[boot_results['BOOT_N'] == 1]
 
     # Merge with original data
-    merged = pd.merge(sample_1, rds_data,
-                     left_on='RESPONDENT_ID', right_on='ID')
+    merged = pd.merge(sample_1, rds_data, on='ID')
 
     # Check characteristics
     print(f"Original sample size: {len(rds_data)}")
@@ -204,4 +203,3 @@ For large datasets or high numbers of resamples, consider using the parallel ver
         boot_n=10000,  # Large number of resamples
         n_cores=8  # Use 8 cores for parallel processing
     )
-

@@ -12,7 +12,7 @@ and RDSglm (logistic):
   3. var_est names - the bootstrap methods are called WITHOUT the numeric
                     suffix ('chain', not 'chain1').
   4. residual_boot - defaults to True (as in R) and is ignored for naive SEs;
-                    the residual bootstrap runs and reports n_Dropped.
+                    the residual bootstrap runs and reports Dropped_n.
   5. weights      - scale_weight rescales for every var_est and sets the HC0
                     labels; the caller's DataFrame is never mutated.
 
@@ -252,8 +252,8 @@ def test_residual_boot_runs_and_reports_dropped():
                     boot_n=BOOT_N, residual_boot=True)
         text = str(result)
 
-        assert "n_Dropped" in text, \
-            "%s residual bootstrap output is missing n_Dropped:\n%s" % (label, text)
+        assert "Dropped_n" in text, \
+            "%s residual bootstrap output is missing Dropped_n:\n%s" % (label, text)
         # Exact line: linear output also contains "Residual standard error",
         # so match the bootstrap-type line itself.
         assert "Bootstrap Type  Residual" in text, \
@@ -275,7 +275,7 @@ def test_bootstrap_reports_iteration_counts():
     assert "Bootstrap Type  Case" in text, \
         "residual_boot=False should run the Case bootstrap:\n%s" % text
     assert "Iteration_n" in text, "Output should report Iteration_n:\n%s" % text
-    assert "n_Dropped" in text, "Output should report n_Dropped:\n%s" % text
+    assert "Dropped_n" in text, "Output should report Dropped_n:\n%s" % text
 
     print("[OK] test_bootstrap_reports_iteration_counts")
 
@@ -294,6 +294,14 @@ def test_hc0_labels_follow_scale_weight():
         "Expected robust F label:\n%s" % lm_on
     assert "Naive (HC0)" not in str(lm_off) and "Robust (HC0)" not in str(lm_off), \
         "scale_weight=False should not use the HC0 labels:\n%s" % lm_off
+
+    # The robust fit must keep t-values and p-values (t distribution, as in R's
+    # pt(..., df = df.residual)); they were once dropped because statsmodels
+    # labels HC0 results z / P>|z| unless use_t=True.
+    for col in ("Estimate", "Std.Error", "t_values", "p_values"):
+        assert col in lm_on.coefficients.columns, \
+            "Weighted naive RDSlm is missing %r: %s" % (col, list(lm_on.coefficients.columns))
+        assert col in str(lm_on), "Printed output is missing %r:\n%s" % (col, lm_on)
 
     # Same HC0 SEs either way: rescaling by a constant does not change them.
     se_on = lm_on.coefficients["Std.Error"].to_numpy()

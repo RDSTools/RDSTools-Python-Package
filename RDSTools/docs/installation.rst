@@ -8,6 +8,8 @@ Requirements
 * pandas ≥ 1.3.0
 * numpy ≥ 1.20.0
 * statsmodels ≥ 0.12.0
+* scipy ≥ 1.7.0
+* patsy ≥ 0.5.0
 
 Install from PyPI
 -----------------
@@ -35,11 +37,6 @@ For visualization features, install additional dependencies::
 
     pip install networkx python-igraph matplotlib folium
 
-For tree layouts in network graphs (optional)::
-
-    pip install pygraphviz
-
 Or install all optional dependencies::
 
     pip install RDSTools[viz]
-

@@ -14,10 +14,9 @@ Here's a complete example showing how to analyze RDS data from start to finish::
 
     # 1. Load and examine your data
     # Option A: Use the included example dataset
-    toy_data = load_toy_data()
+    data = load_toy_data()
 
     # Option B: Load your own data
-    #
     # data = pd.read_csv("rds_survey.csv")
     print(data.columns)
     print(f"Total participants: {len(data)}")
@@ -26,9 +25,9 @@ Here's a complete example showing how to analyze RDS data from start to finish::
     rds_data = RDSdata(
         data=data,
         unique_id="ID",
-        redeemed_coupon="RecruitCoupon",
-        issued_coupons=["Coupon_1", "Coupon_2", "Coupon_3"],
-        degree="NetworkSize",
+        redeemed_coupon="CouponR",
+        issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
+        degree="Degree",
         zero_degree="median",
         NA_degree="hotdeck"
     )
@@ -170,8 +169,8 @@ Regression Examples
 Simple linear regression::
 
     model = RDSlm(
-        formula='Income ~ Age'
-        data=rds_data,
+        formula='Income ~ Age',
+        data=rds_data
     )
 
 Multiple linear regression with categorical predictors::
@@ -246,7 +245,7 @@ Color nodes by demographic variables::
         waves=[0, 1, 2],
         layout='Kamada-Kawai',
         variable='Sex',
-        node_size=50,
+        vertex_size=50,
         figsize=(16, 14)
     )
 
@@ -257,7 +256,7 @@ Color nodes by demographic variables::
         waves=[0, 1, 2, 3],
         layout='Spring',
         variable='Race',
-        node_size=40
+        vertex_size=40
     )
 
 Use custom colors for categories::
@@ -296,7 +295,7 @@ Geographic Mapping Examples
 Check available mapping data::
 
     # Print comprehensive map information
-    print_map_info(rds_data, lat='Latitude', long='Longitude')
+    print_map_info(rds_data, lat_column='Latitude', lon_column='Longitude')
 
     # Get available seeds and waves
     seeds = get_available_seeds(rds_data)
@@ -308,6 +307,8 @@ Basic map::
 
     m = RDSmap(
         data=rds_data,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=['1', '2'],
         wave=[0, 1, 2, 3],
         output_file='my_rds_map.html'
@@ -345,9 +346,8 @@ Standalone bootstrap resampling::
     )
 
     # Check first resample
-    sample_1 = boot_results[boot_results['RESAMPLE.N'] == 1]
-    merged = pd.merge(sample_1, rds_data,
-                     left_on='RESPONDENT_ID', right_on='ID')
+    sample_1 = boot_results[boot_results['BOOT_N'] == 1]
+    merged = pd.merge(sample_1, rds_data, on='ID')
     print(f"Bootstrap sample size: {len(merged)}")
 
 Parallel bootstrap for large datasets::
@@ -472,6 +472,8 @@ Here's a complete pipeline from data loading to final results::
     # Geographic map
     m = RDSmap(
         data=rds_data,
+        lat='Latitude',
+        long='Longitude',
         seed_ids=seeds[:2],
         wave=[0, 1, 2, 3],
         output_file='map.html',

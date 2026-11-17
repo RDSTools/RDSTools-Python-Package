@@ -8,9 +8,9 @@ sys.path.insert(0, os.path.abspath('..'))
 # -- Project information -----------------------------------------------------
 # Author list and version are kept in sync with pyproject.toml.
 project = 'RDS Tools'
-copyright = '2024, Jae-Hoon "Jay" Kim, Sunghee Lee, Kaidar Numurov'
-author = 'Jae-Hoon "Jay" Kim, Sunghee Lee, Kaidar Numurov'
-release = '0.1.14'
+copyright = '2026, Sunghee Lee, Jae-Hoon "Jay" Kim, Shengteng Yang'
+author = 'Sunghee Lee, Jae-Hoon "Jay" Kim, Shengteng Yang'
+release = '0.1.15'
 
 # -- General configuration ---------------------------------------------------
 extensions = [
