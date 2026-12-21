@@ -353,11 +353,11 @@ nodes by a categorical variable with ``variable``:
 
 .. code-block:: python
 
-    seeds = get_available_seeds(rds_data)
+    seeds = ["1", "7", "13"]  # a few seeds keep the picture readable
 
     G = RDSnetgraph(
         data=rds_data,
-        seed_ids=seeds[:3],
+        seed_ids=seeds,
         waves=[0, 1, 2, 3],
         layout="Spring",
         variable="Sex",
@@ -373,7 +373,7 @@ the categories:
 
     G = RDSnetgraph(
         data=rds_data,
-        seed_ids=seeds[:3],
+        seed_ids=seeds,
         waves=[0, 1, 2, 3],
         variable="Race",
         colors=["#1b9e77", "#d95f02", "#7570b3"],
@@ -393,7 +393,8 @@ coverage first:
 
     print_map_info(rds_data, lat_column="Latitude", lon_column="Longitude")
 
-Map the seeds alone, then the seeds with their recruits:
+Map the same three seeds, first alone and then with their recruits through
+wave 3. With many seeds and waves the lines overlap heavily, so start small:
 
 .. code-block:: python
 
@@ -406,20 +407,23 @@ Map the seeds alone, then the seeds with their recruits:
         output_file="map_seeds.html",
     )
 
-    m_all = RDSmap(
+    m_waves = RDSmap(
         data=rds_data,
         lat="Latitude",
         long="Longitude",
         seed_ids=seeds,
-        output_file="map_all_waves.html",
+        wave=[0, 1, 2, 3],
+        output_file="map_waves_0_3.html",
     )
 
+Leave out ``wave`` to include every wave.
+
 Each call saves an HTML file you can open in a browser. In a Jupyter notebook,
-the returned map also displays inline. The map below is ``map_all_waves.html``
+the returned map also displays inline. The map below is ``map_waves_0_3.html``
 from the toy data; drag and zoom to explore it.
 
 .. raw:: html
 
-   <iframe src="_static/map_all_waves.html" width="100%" height="450"
+   <iframe src="_static/map_waves_0_3.html" width="100%" height="450"
            style="border:1px solid #ddd;" loading="lazy"
            title="RDSmap output for the toy data"></iframe>
