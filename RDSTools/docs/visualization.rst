@@ -214,6 +214,7 @@ When using the ``variable`` parameter to color nodes by categories:
 
 RDSmap - Geographic Distribution Mapping
 ----------------------------------------
+Mapping Respondent Locations in Respondent Driven Sampling (RDS) Sample Data Overlaying with Recruitment Chains
 
 When longitude and latitude are available, users can plot distribution of recruitment overall or for each wave. The RDSmap function allows explicit control of the number of waves and seeds in the plot. If waves are not specified, all available waves are automatically included.
 
@@ -235,7 +236,7 @@ Arguments
 ~~~~~~~~~
 
 **data**
-    pandas.DataFrame. The output from RDSdata function containing preprocessed RDS data with latitude and longitude coordinates per respondent.
+    pandas.DataFrame. The output from RDSdata function containing preprocessed RDS data with geographic coordinates (latitude and longitude) of respondents.
 
 **lat**
     str. Column name for latitude coordinates in the data. Values should be numeric, in the range [-90, 90].

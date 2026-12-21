@@ -1,7 +1,7 @@
 Data Processing
 ===============
 
-The RDSdata function is the foundational function for processing respondent-driven sampling (RDS) survey data. It reconstructs recruitment chains, calculates wave numbers, identifies seeds, and imputes missing degree values by tracking how participants recruited one another through coupon redemption. **Use RDSdata before applying any estimation or plotting functions from the RDSTools package.**
+This function processes RDS survey data by reconstructing recruitment chains, calculating wave numbers, identifying seeds, and imputing missing degree values. It tracks how participants recruited one another through coupon redemption. Use 'RDSdata' before applying any estimation or plotting functions from the RDSTools package.
 
 Usage
 -----
@@ -17,30 +17,22 @@ Arguments
     pandas.DataFrame. Should contain an ID variable for sample case, corresponding redeemed coupon code, and issued coupon code.
 
 **unique_id**
-    str. The column name of the column with respondent IDs.
+    str. Column name; Respondent ID.
 
 **redeemed_coupon**
-    str. The column name of the column with coupon codes redeemed by respondents when participating in the study.
+    str. Column name; Coupon code redeemed by respondents when participating in the study.
 
 **issued_coupons**
-    list of str. The column name of the column with coupon codes issued to respondents (i.e., coupons given to respondents to recruit their peers). If multiple coupons are issued, list all coupon code variables.
+    list of str. Column names; A set of coupon codes issued to respondents (i.e., coupons given to respondents to recruit their peers).
 
 **degree**
-    str. The column name of the column with degree (i.e., network size) reported by respondents.
+    str. Column name; Degree (i.e., network size) reported by respondents.
 
 **zero_degree**
     str, optional. Used to set the method for handling zero values in the 'degree' variable. Three available methods are: mean imputation, median imputation, and hotdeck imputation. The default is hotdeck.
 
-    * **mean**: Impute all positions that require imputation with the average value of all non-zero and non-missing values from the input degree.
-    * **median**: Impute all positions that require imputation with the median value of all non-zero and non-missing values from the input degree.
-    * **hotdeck**: For each position needing imputation, perform random sampling with replacement from all non-zero and non-missing values in the input degree, where each value has equal probability of being selected. The sampled value is then used as the imputed value.
-
 **NA_degree**
     str, optional. Used to set the method for handling missing values in the 'degree' variable. Three available methods are: mean imputation, median imputation, and hotdeck imputation. The default is hotdeck.
-
-    * **mean**: Impute all positions that require imputation with the average value of all non-zero and non-missing values from the input degree.
-    * **median**: Impute all positions that require imputation with the median value of all non-zero and non-missing values from the input degree.
-    * **hotdeck**: For each position needing imputation, perform random sampling with replacement from all non-zero and non-missing values in the input degree, where each value has equal probability of being selected. The sampled value is then used as the imputed value.
 
 Returns
 -------

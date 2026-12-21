@@ -7,17 +7,19 @@ There are three bootstrap methods available: 'chain', 'tree_uni', 'tree_bi'
 
 The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
 
-'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
-
 In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
 
 'tree_bi' selects :math:`s` nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
+
+'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
 
 
 RDSboot - Standard Bootstrap
 ----------------------------
 
-Bootstrap Resampling for Respondent Driven Sampling (RDS). This function performs resampling RDS sample data by bootstrapping edges in recruitment trees or bootstrapping recruitment chains as a whole.
+Bootstrap Resampling for Respondent Driven Sampling (RDS). 
+
+This function performs resampling RDS sample data by bootstrapping edges in recruitment trees or bootstrapping recruitment chains as a whole.
 
 
 .. _rdsboot-usage:
@@ -38,22 +40,22 @@ Arguments
     pd.DataFrame. The input DataFrame containing RDS data.
 
 **respondent_id**
-    str. Name of the column containing respondent IDs - A variable indicating respondent ID.
+    str. Column name; A variable indicating respondent ID.
 
 **seed_id**
-    str. Name of the column containing seed IDs - A variable indicating seed ID.
+    str. Column name; A variable indicating seed ID.
 
 **seed**
-    str. Name of the column containing seed indicators - A variable indicating whether a particular respondent is seed or not.
+    str. Column name; A variable indicating whether a particular respondent is seed or not.
 
 **recruiter_id**
-    str. Name of the column containing recruiter IDs - A variable indicating recruiter ID.
+    str. Column name; A variable indicating recruiter ID.
 
 **type**
-    str. One of the bootstrap methods: 'chain', 'tree_uni', 'tree_bi'.
+    str. One of the three types of bootstrap methods: (1)'tree_uni', (2) 'tree_bi', (3) 'chain'
 
 **boot_n**
-    int. Specifies the number of resamples.
+    int. A specified number of bootstrap resamples
 
 .. _rdsboot-returns:
 

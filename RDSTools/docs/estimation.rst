@@ -6,7 +6,9 @@ RDS Tools package has 4 estimation functions: (1) RDSmean, (2) RDStable, (3) RDS
 RDSmean - Descriptive Statistics
 --------------------------------
 
-Estimating mean with respondent driven sampling sample data. This function calculates weighted or unweighted means for either a continuous or a categorical variable. For continuous variables, it returns a single mean and standard error. For categorical variables, it returns one proportion and standard error per level. Standard errors are calculated using naive (delta-method) or resampling approaches from 'RDSboot'.
+Estimating mean with respondent driven sampling sample data. 
+
+This function calculates weighted or unweighted means for either a continuous or a categorical variable. Standard errors are calculated using naive or resampling approaches described in :doc:`sampling_variance`.
 
 .. _rdsmean-usage:
 
@@ -23,25 +25,25 @@ Arguments
 ~~~~~~~~~
 
 **x**
-    str. A variable of interest. Continuous variables (numeric dtypes) return a single mean and SE. Categorical variables (object, string, bool, or pandas Categorical dtypes) return one proportion and SE per level. Note that integer-coded categoricals such as ``Race=1,2,3`` are treated as numeric by default; convert them with ``data[col] = data[col].astype('category')`` before calling ``RDSmean`` to get per-category output.
+    str. Column name; A variable of interest. Continuous variables (numeric dtypes) return a single mean and SE. Categorical variables (object, string, bool, or pandas Categorical dtypes) return one proportion and SE per level. Note that integer-coded categoricals such as ``Race=1,2,3`` are treated as numeric by default; convert them with ``data[col] = data[col].astype('category')`` before calling ``RDSmean`` to get per-category output.
 
 **data**
     pandas.DataFrame. The output DataFrame from RDSdata.
 
 **weight**
-    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
+    str, optional. Column name for a user specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
 
 **var_est**
-    str, optional. One of the bootstrap methods or the delta (naive) method. By default the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
+    str, optional. Variance estimation method. Options include 'naive' that depends on the delta method and one of the three bootstrap types: 'tree_uni', 'tree_bi', and 'chain.' When var_est is None, the function uses ''naive' as default.
 
 **boot_n**
-    int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
+    int, optional. Specifies the number of bootstrap resamples. If not specified and the var_est is one of the boostrap types, the default number is 300. Note that boot_n is inapplicable when var_est is not specified.
 
 **n_cores**
     int, optional. Number of CPU cores to use for parallel bootstrap processing. If specified, uses optimized parallel bootstrap. If None, uses standard sequential bootstrap. Default is None.
 
 **na_rm**
-    bool, optional. If True (default), observations with missing values in ``x`` (or in the weight column, when supplied) are removed before estimation. If False, missing values are retained and the estimator returns ``NaN`` whenever NAs are present, mirroring R's ``svymean(..., na.rm = FALSE)`` behaviour. Default is True.
+    bool, optional. If True (default), observations with missing values are removed from the outcome variable before computing the mean and standard errors. If False, missing values are retained and the estimator returns ``NaN`` whenever NAs are present. Default is True.
 
 **return_bootstrap_means**
     bool, optional. If True, return the per-iteration estimates along with the main results (only for bootstrap methods). For continuous variables this is a list of scalar means; for categorical variables it is a list of proportion arrays aligned with the level order. Default is False.
@@ -164,7 +166,9 @@ Examples
 RDStable - Contingency Tables
 -----------------------------
 
-Estimating one and two-way tables with respondent driven sampling sample data. One-way tables are constructed by specifying a categorical variable for x argument only. Two-way tables are constructed by specifying two categorical variables for x and y arguments. Standard errors of proportions are calculated using naive or resampling approaches from 'RDSboot'.
+Estimating One and Two-Way Contingency tables with Respondent Driven Sampling (RDS) sample data. 
+
+This function constructs a one-way table by specifying a categorical variable for x argument only. Two-way tables are constructed by specifying two categorical variables for x and y arguments. Standard errors of proportions are calculated using naive or resampling approaches described in :doc:`sampling_variance`.
 
 .. _rdstable-usage:
 
@@ -190,16 +194,16 @@ Arguments
     pandas.DataFrame. The output DataFrame from RDSdata.
 
 **weight**
-    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
+    str, optional. Column name for user specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
 
 **var_est**
-    str, optional. One of the bootstrap methods or the delta (naive) method. By default the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Default is None (naive).
+    str, optional. Variance esimtation method. Options include 'naive' that depends on the delta method and one of the three bootstrap types: 'tree_uni', 'tree_bi', 'chain.'' When var_est is None, the function uses 'naive' as default.
 
 **boot_n**
-    int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
+    int, optional. Specifies the number of resample resamples. Note that boot_n is inapplicable when var_est is not specified. If not specified and the var_est is one of the bootstrap types, the default number is 300.
 
 **margins**
-    int, optional. For two-way tables: 1=row proportions, 2=column proportions, 3=cell proportions (default). Default is 3.
+    int, optional. Required for 2-way table to calculate proportions based on (1) row totals (i.e., row proportions), (2) column totlas, (3) cell totals. When margins is None, the function uses 3 (i.e., cell percent).
 
 **n_cores**
     int, optional. Number of CPU cores to use for parallel bootstrap processing. If specified, uses optimized parallel bootstrap. If None, uses standard sequential bootstrap. Default is None.
@@ -322,7 +326,9 @@ Examples
 RDSlm - Linear Regression
 -------------------------
 
-Linear Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the lm function in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The dependent variable must be numeric; for a binary outcome use RDSglm.
+Linear Regression Modeling with Respondent Driven Sampling (RDS) Sample Data.
+
+This function is equivalent to lm function in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches described in :doc:`sampling_variance`. The dependent variable must be numeric; for a binary outcome use RDSglm.
 
 .. _rdslm-usage:
 
@@ -345,18 +351,18 @@ Arguments
     pandas.DataFrame. The output DataFrame from RDSdata.
 
 **weight**
-    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
+    str, optional. Column name for a user specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
 
 **scale_weight**
-    bool, optional. If True and weight is specified, the weights are rescaled so that they sum to the sample size (mean 1). Ignored for unweighted analyses. Rescaling happens before fitting, so it applies to the naive and bootstrap methods alike. When weights are used with var_est = 'naive', standard errors of the regression coefficients are calculated using the sandwich estimator (HC0); with a bootstrap var_est, standard errors are calculated from the bootstrapped estimates of the regression coefficients. Default is True.
+    bool, optional. If 'True' and weight is specified, the function scales the weight as such that they sum up to the sample size. Note that when weights are used and var_est = 'naive' standard errors of the regression coefficients are calculated using the sandwich estimator (HC0), standard errors are calculated using bootstrapped estimates of regression coefficients.
 
 **var_est**
-    str, optional. One of the bootstrap methods or the delta (naive) method. By default, the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Any other value raises a ValueError (``Please specify one of the variance estimation methods: chain, tree_uni, tree_bi``). Default is None (naive).
+    str, optional. Variance estimation method. Options include 'naive' that depends on the delta method and one of the three  bootstrap types: 'tree_uni', 'tree_bi', and 'chain.' When var_est is None, the function uses 'naive' as the default.
 
     With a weight and the naive method, standard errors are HC0 (White's heteroskedasticity-consistent) robust standard errors, matching R's ``sandwich::vcovHC(type = "HC0")``, whatever the value of scale_weight. When scale_weight is also True, the output labels the SE method ``Naive (HC0)``. Unweighted naive fits use model-based standard errors. Bootstrap standard errors are the standard deviation of the resampled estimates.
 
 **boot_n**
-    int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
+    int, optional. Specifies the number of bootstrap resamples. If not specified and the var_est is one the bootstrap types, the default number is 300. Note that boot_n is inapplicable when var_est is not specified.
 
 **n_cores**
     int, optional. Number of CPU cores to use for parallel bootstrap processing. If specified, uses optimized parallel bootstrap. If None, uses standard sequential bootstrap. Default is None.
@@ -368,11 +374,7 @@ Arguments
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
 
 **residual_boot**
-    bool, optional. If True (the default), use a residual bootstrap (Davison & Hinkley, 1997); set to False to use the case (network) bootstrap instead. Only applies when var_est is a bootstrap method; it is ignored for naive standard errors. Both options report the same coefficients -- those of the original fit -- and differ only in the standard errors. Default is True.
-
-    The case bootstrap redraws respondents from the recruitment network and refits on their observed outcomes. The residual bootstrap first restricts to rows that are complete on every term in the formula, draws from those, and rebuilds each drawn row's outcome from the original fit before refitting. Because each row keeps its own residual, the rebuilt outcome equals the observed one, so the two options differ through which rows are eligible rather than through the outcome values. On data with appreciable missingness in the model variables the resulting standard errors can differ noticeably.
-
-    The residual bootstrap is useful when a categorical predictor has enough missing cases that some of its levels fail to appear in a case resample.
+    bool, optional. If 'True' residual bootstrap is used to estimate standard errors of model coefficients. Note that residual_boot can be specified only when var_est is specified with one of the three bootstrap types.
 
 .. _rdslm-returns:
 
@@ -453,19 +455,6 @@ Returns
     instead: the result, then the bootstrap estimates, then the node counts, including
     only the ones requested.
 
-.. _rdslm-notes:
-
-Notes
-~~~~~
-The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
-
-'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
-
-In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
-
-'tree_bi' selects :math:`s` nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
-
-
 .. _rdslm-reporting-resampled-results:
 
 Reporting resampled results
@@ -518,7 +507,9 @@ Examples
 RDSglm - Logistic Regression
 ----------------------------
 
-Logistic Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. This function mimics the glm function (family = binomial) in R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches from 'RDSboot'. The dependent variable must be binary; for a numeric (continuous) outcome use RDSlm.
+Logistic Regression Modeling with Respondent Driven Sampling (RDS) Sample Data. 
+
+This function is equivalent to glm in the R stats package with capabilities to handle RDS data in model estimation. Standard errors of regression coefficients are calculated using naive or resampling approaches described in :doc:`sampling_variance`.
 
 .. _rdsglm-usage:
 
@@ -541,18 +532,18 @@ Arguments
     pandas.DataFrame. The output DataFrame from RDSdata.
 
 **weight**
-    str, optional. Name of the weight variable. User specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None. Weights are treated as analytic (precision) weights, as in R's ``glm(weights = ...)``, so the effective sample size is the number of rows.
+    str, optional. Column name for a user specified weight variable for a weighted analysis. When set to None, the function performs an unweighted analysis. Default is None.
 
 **scale_weight**
-    bool, optional. If True and weight is specified, the weights are rescaled so that they sum to the sample size (mean 1). Ignored for unweighted analyses. Rescaling happens before fitting, so it applies to the naive and bootstrap methods alike. When weights are used with var_est = 'naive', standard errors of the regression coefficients are calculated using the sandwich estimator (HC0); with a bootstrap var_est, standard errors are calculated from the bootstrapped estimates of the regression coefficients. Default is True.
+    bool, optional. If 'True' and weight is specified, the function scales the weight as such that they sum up to the sample size. Note that when weights are used and var_est = 'naive' standard errors of the regression coefficients are calculated using the sandwich estimator (HC0), standard errors are calculated using bootstrapped estimates of regression coefficients.
 
 **var_est**
-    str, optional. One of the bootstrap methods or the delta (naive) method. By default, the function calculates naive standard errors. Variance estimation options include 'naive' or bootstrap methods: 'chain', 'tree_uni', 'tree_bi'. Any other value raises a ValueError (``Please specify one of the variance estimation methods: chain, tree_uni, tree_bi``). Default is None (naive).
+    str, optional. Variance estimation method. Options include 'naive' that depends on the delta method and one of the three  bootstrap types: 'tree_uni', 'tree_bi', and 'chain.' When var_est is None, the function uses 'naive' as the default.
 
     With a weight and the naive method, standard errors are HC0 (White's heteroskedasticity-consistent) robust standard errors, matching R's ``sandwich::vcovHC(type = "HC0")``, whatever the value of scale_weight. When scale_weight is also True, the output labels the SE method ``Naive (HC0)``. Unweighted naive fits use model-based standard errors. Bootstrap standard errors are the standard deviation of the resampled estimates.
 
 **boot_n**
-    int, optional. Specifies the number of resample iterations. Note that this argument is None when var_est = 'naive'. Required for bootstrap methods, default 300.
+    int, optional. Specifies the number of bootstrap resamples. If not specified and the var_est is one the bootstrap types, the default number is 300. Note that boot_n is inapplicable when var_est is not specified.
 
 **n_cores**
     int, optional. Number of CPU cores to use for parallel bootstrap processing. If specified, uses optimized parallel bootstrap. If None, uses standard sequential bootstrap. Default is None.
@@ -564,14 +555,8 @@ Arguments
     bool, optional. If True, return sample size per iteration along with main results (only for bootstrap methods). Default is False.
 
 **residual_boot**
-    bool, optional. If True (the default), use a residual bootstrap (Davison & Hinkley, 1997); set to False to use the case (network) bootstrap instead. Only applies when var_est is a bootstrap method; it is ignored for naive standard errors. Both options report the same coefficients -- those of the original fit -- and differ only in the standard errors. Default is True.
-
-    Because the outcome is binary there are no residuals to reuse, so this option regenerates it. For each resample the fitted probability of every drawn respondent is computed from the original coefficients, their outcome is redrawn from that probability, and the model is refit. This makes it a parametric bootstrap in the sense of Davison & Hinkley (1997, ch. 7).
-
-    Two consequences are worth noting, since it is the default. It assumes the fitted model is correct, so it measures variability under that assumption and cannot detect a misspecified model; its standard errors are typically smaller than the case bootstrap's, and the two can disagree on whether a borderline coefficient is significant. State which option you used when reporting results. It is also far less prone to separation, since a redrawn outcome rarely produces the degenerate configurations that redrawing real respondents does.
-
-    The residual bootstrap is useful when a categorical predictor has enough missing cases that some of its levels fail to appear in a case resample.
-
+    bool, optional. If 'True' residual bootstrap is used to estimate standard errors of model coefficients. Note that residual_boot can be specified only when var_est is specified with one of the three bootstrap types.
+    
 Outcome coding
 ~~~~~~~~~~~~~~
 
@@ -656,18 +641,6 @@ Returns
     With return_bootstrap_estimates and/or return_node_counts set, a tuple is returned
     instead: the result, then the bootstrap estimates, then the node counts, including
     only the ones requested.
-
-.. _rdsglm-notes:
-
-Notes
-~~~~~
-The three resampling methods each keep the number of seeds in a given resample consistent with the number of seeds in the original sample (:math:`s`).
-
-'chain' selects :math:`s` seeds using SRSWR from all seeds in the original sample, and then retains all nodes in the chains created by each of the resampled seeds.
-
-In the 'tree_uni' method, :math:`s` seeds are selected using Simple Random Sampling with Replacement (SRSWR) from all seeds. For each selected seed, this method (A) checks its recruit counts, (B) selects SRSWR of the recruits counts from all recruits identified in Step A, and (C) repeats Steps A and B for each sampled recruit in Step B. (D) Steps A, B, and C continue until reaching the last wave of each chain.
-
-'tree_bi' selects :math:`s` nodes using SRSWR from anywhere in all recruitment chains as seeds. For each selected node, it (A) checks its connected nodes (i.e., both recruiters and recruits) and their count, (B) selects SRSWR of the same node count from all connected nodes identified in Step A, and (C) repeats Steps A and B for each selected node in Step B, but does not resample already resampled nodes. (D) Steps A, B, and C are repeated until reaching the end point of each chain (i.e., either the seed or the recruits of the last wave).
 
 
 .. _rdsglm-reporting-resampled-results:
