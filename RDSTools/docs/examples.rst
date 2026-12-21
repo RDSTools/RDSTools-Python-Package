@@ -126,6 +126,12 @@ the drawing with the rows behind it:
         layout="Tree",
     )
 
+.. image:: _static/netgraph_seed13_tree.png
+   :alt: Recruitment tree for seed 13
+   :width: 100%
+
+.. code-block:: python
+
     chain = rds_data[rds_data["S_ID"] == "13"].sort_values("WAVE")
     print(chain[["ID", "R_ID", "S_ID", "WAVE", "SEED", "CP_ISSUED", "CP_USED"]])
 
@@ -364,6 +370,10 @@ nodes by a categorical variable with ``variable``:
         title="Recruitment Chain by Sex",
     )
 
+.. image:: _static/netgraph_sex.png
+   :alt: Recruitment chains for seeds 1, 7 and 13, colored by sex
+   :width: 100%
+
 To set the colors yourself, pass one color per category, in sorted order of
 the categories:
 
@@ -379,6 +389,10 @@ the categories:
         colors=["#1b9e77", "#d95f02", "#7570b3"],
         title="Recruitment Chain by Race",
     )
+
+.. image:: _static/netgraph_race.png
+   :alt: Recruitment chains for seeds 1, 7 and 13, colored by race
+   :width: 100%
 
 See :doc:`visualization` for all layouts and styling options.
 
