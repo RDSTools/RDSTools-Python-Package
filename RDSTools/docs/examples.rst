@@ -1,490 +1,417 @@
 Examples
 ========
 
-Complete Workflow Example
--------------------------
+This page walks through a complete analysis of the toy dataset that ships with
+RDS Tools, in the order the analysis is usually done: process the data, look at
+resampling, estimate, then visualize. Each step builds on the one before it, so
+the code blocks are meant to be run in order.
 
-Here's a complete example showing how to analyze RDS data from start to finish::
+Bootstrap examples use small values of ``boot_n`` so they run quickly. For real
+analyses, use more resamples (the default is 300; 1,000 or more is common).
 
+.. contents:: On this page
+   :local:
+   :depth: 2
+
+Setup
+-----
+
+.. code-block:: python
+
+    import numpy as np
     import pandas as pd
     from RDSTools import (
-        load_toy_data, RDSdata, RDSmean, RDStable, RDSlm, RDSglm,
-        RDSnetgraph, RDSmap, get_available_seeds, print_map_info
+        load_toy_data, RDSdata, RDSboot,
+        RDSmean, RDStable, RDSlm, RDSglm,
+        RDSnetgraph, RDSmap,
+        get_available_seeds, get_available_waves, print_map_info,
     )
 
-    # 1. Load and examine your data
-    # Option A: Use the included example dataset
     data = load_toy_data()
+    print(data.shape)
+    print(data.columns.tolist())
 
-    # Option B: Load your own data
-    # data = pd.read_csv("rds_survey.csv")
-    print(data.columns)
-    print(f"Total participants: {len(data)}")
+The toy dataset has one row per respondent, with an ID, the coupon each
+respondent redeemed (``CouponR``, missing for seeds), up to three issued coupons
+(``Coupon1``-``Coupon3``), a self-reported network size (``Degree``), and a few
+survey variables (``Age``, ``Sex``, ``Race``, ``Outcome``, ``Latitude``,
+``Longitude``).
 
-    # 2. Process the RDS structure
+Data Processing
+---------------
+
+Process the raw data with ``RDSdata``. This reconstructs the recruitment chains
+from the coupon codes and adds the variables that every other function needs.
+
+.. code-block:: python
+
     rds_data = RDSdata(
         data=data,
         unique_id="ID",
         redeemed_coupon="CouponR",
         issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
         degree="Degree",
-        zero_degree="median",
-        NA_degree="hotdeck"
     )
 
-    # Check the processed data
+    print(rds_data.head())
+    print(rds_data.dtypes)
+
+Note the new columns: ``WAVE`` (seeds are wave 0), ``S_ID`` (the seed at the
+top of each respondent's chain), ``R_ID`` (the recruiter; missing for seeds),
+``SEED`` (1 for seeds, 0 otherwise), ``CP_ISSUED``, ``CP_USED``, ``DEGREE_IMP``
+and ``WEIGHT``.
+
+A quick check of the recruitment structure:
+
+.. code-block:: python
+
     print(f"Seeds: {rds_data['SEED'].sum()}")
     print(f"Max wave: {rds_data['WAVE'].max()}")
+    print(rds_data['WAVE'].value_counts().sort_index())
 
-    # 3. Calculate means with parallel processing
-    mean_age = RDSmean(
-        x='Age',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=1000,
-        n_cores=4
-    )
-    print(mean_age)
+Missing IDs
+~~~~~~~~~~~
 
-    # 4. Generate frequency tables
-    sex_table = RDStable(
-        x='Sex',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=1000
-    )
-    print(sex_table)
+The ID column must not contain missing values. If it does, ``RDSdata`` stops
+with an error rather than guessing:
 
-    # Two-way table
-    cross_table = RDStable(
-        x='Sex',
-        y='Race',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=1000,
-        margins=1  # row proportions
-    )
-    print(cross_table)
+.. code-block:: python
 
-    # 5. Fit regression models
-    income_model = RDSlm(
-        formula='Income ~ Age + C(Sex) + C(Race)',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=2000,
-        n_cores=6
-    )
-    print(income_model)
+    bad = data.copy()
+    bad.loc[0, "ID"] = np.nan
 
-Descriptive Statistics Examples
--------------------------------
+    RDSdata(
+        data=bad,
+        unique_id="ID",
+        redeemed_coupon="CouponR",
+        issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
+        degree="Degree",
+    )  # raises an error
 
-Unweighted mean with naive variance::
+Degree imputation
+~~~~~~~~~~~~~~~~~
 
-    result = RDSmean(
-        x='Age',
-        data=rds_data,
-        var_est=None  # naive method
-    )
+Zero and missing degree values are imputed, by hotdeck by default. Choose a
+different method for each with ``zero_degree`` and ``NA_degree``, then compare
+the imputed values against the original:
 
-Weighted mean with bootstrap variance::
+.. code-block:: python
 
-    result = RDSmean(
-        x='Age',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='chain',
-        boot_n=1000
-    )
-
-Return bootstrap means for custom analysis::
-
-    result, bootstrap_means, node_counts = RDSmean(
-        x='Age',
-        data=rds_data,
-        var_est='tree_uni',
-        boot_n=1000,
-        return_bootstrap_means=True,
-        return_node_counts=True
-    )
-
-    # Analyze bootstrap distribution
-    import numpy as np
-    print(f"Bootstrap mean: {np.mean(bootstrap_means)}")
-    print(f"Bootstrap SE: {np.std(bootstrap_means)}")
-
-Table Examples
---------------
-
-One-way table with different margin options::
-
-    # Simple one-way table
-    table = RDStable(
-        x='Sex',
-        data=rds_data
-    )
-
-    # Weighted one-way table with bootstrap
-    table = RDStable(
-        x='Race',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=500
-    )
-
-Two-way tables with different proportions::
-
-    # Cell proportions (default)
-    table_cell = RDStable(
-        x='Sex',
-        y='Race',
-        data=rds_data,
-        margins=3
-    )
-
-    # Row proportions
-    table_row = RDStable(
-        x='Sex',
-        y='Race',
-        data=rds_data,
-        margins=1
-    )
-
-    # Column proportions
-    table_col = RDStable(
-        x='Sex',
-        y='Race',
-        data=rds_data,
-        margins=2
-    )
-
-Regression Examples
--------------------
-
-Simple linear regression::
-
-    model = RDSlm(
-        formula='Income ~ Age',
-        data=rds_data
-    )
-
-Multiple linear regression with categorical predictors::
-
-    model = RDSlm(
-        formula='Income ~ Age + C(Sex) + C(Education) + C(Race)',
-        data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=1000,
-        n_cores=4
-    )
-
-Logistic regression::
-
-    # Binary outcome (0/1)
-    model = RDSglm(
-        formula='Employed ~ Age + C(Sex) + C(Education)',
-        data=rds_data,
-        var_est='chain',
-        boot_n=500
-    )
-
-Return bootstrap estimates::
-
-    model, boot_estimates, node_counts = RDSlm(
-        formula='Income ~ Age + C(Sex)',
-        data=rds_data,
-        var_est='tree_uni',
-        boot_n=1000,
-        return_bootstrap_estimates=True,
-        return_node_counts=True
-    )
-
-Network Visualization Examples
-------------------------------
-
-Basic network graph with different layouts::
-
-    # Spring layout (default)
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=['1', '2'],
-        waves=[0, 1, 2, 3],
-        layout='Spring'
-    )
-
-    # Tree layout (hierarchical)
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=['1'],
-        waves=[0, 1, 2, 3, 4],
-        layout='Tree',
-        save_path='recruitment_tree.png'
-    )
-
-    # Circular layout
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=['1', '2'],
-        waves=[0, 1, 2],
-        layout='Circular',
-        figsize=(12, 12)
-    )
-
-Color nodes by demographic variables::
-
-    # Color by Sex
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=['1', '2', '3'],
-        waves=[0, 1, 2],
-        layout='Kamada-Kawai',
-        variable='Sex',
-        vertex_size=50,
-        figsize=(16, 14)
-    )
-
-    # Color by Race
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=['1'],
-        waves=[0, 1, 2, 3],
-        layout='Spring',
-        variable='Race',
-        vertex_size=40
-    )
-
-Use custom colors for categories::
-
-    # First, check what categories exist (they'll be sorted)
-    print(sorted(rds_data['Race'].dropna().unique()))
-    # Output: ['Asian', 'Black', 'Hispanic', 'White']
-
-    # Provide colors in the same sorted order
-    custom_colors = ['#FF6B6B', '#4ECDC4', '#45B7D1', '#95E1D3']
-
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=['1', '2'],
-        waves=[0, 1, 2],
-        variable='Race',
-        colors=custom_colors,
-        title='Recruitment by Race (Custom Colors)'
-    )
-
-    # Using named colors instead of hex codes
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=['1', '2', '3'],
-        waves=[0, 1, 2, 3],
-        variable='Sex',
-        colors=['purple', 'orange'],  # For 2 categories
-        layout='Tree',
-        save_path='network_custom.png'
-    )
-
-
-Geographic Mapping Examples
----------------------------
-
-Check available mapping data::
-
-    # Print comprehensive map information
-    print_map_info(rds_data, lat_column='Latitude', lon_column='Longitude')
-
-    # Get available seeds and waves
-    seeds = get_available_seeds(rds_data)
-    waves = get_available_waves(rds_data)
-    print(f"Seeds: {seeds}")
-    print(f"Waves: {waves}")
-
-Basic map::
-
-    m = RDSmap(
-        data=rds_data,
-        lat='Latitude',
-        long='Longitude',
-        seed_ids=['1', '2'],
-        wave=[0, 1, 2, 3],
-        output_file='my_rds_map.html'
-    )
-
-Map with custom coordinates and settings::
-
-    m = RDSmap(
-        data=rds_data,
-        seed_ids=['1', '2', '3'],
-        wave=[0, 1, 2, 3, 4],
-        lat='lat',
-        long='long',
-        output_file='geographic_map.html',
-        zoom_start=10,
-        open_browser=True
-    )
-
-Bootstrap Examples
-------------------
-
-Standalone bootstrap resampling::
-
-    from RDSTools import RDSboot
-
-    # Standard bootstrap
-    boot_results = RDSboot(
-        data=rds_data,
-        respondent_id='ID',
-        seed_id='S_ID',
-        seed='SEED',
-        recruiter_id='R_ID',
-        type='tree_uni',
-        boot_n=1000
-    )
-
-    # Check first resample
-    sample_1 = boot_results[boot_results['BOOT_N'] == 1]
-    merged = pd.merge(sample_1, rds_data, on='ID')
-    print(f"Bootstrap sample size: {len(merged)}")
-
-Parallel bootstrap for large datasets::
-
-    from RDSTools import RDSBootOptimizedParallel
-
-    boot_results = RDSBootOptimizedParallel(
-        data=rds_data,
-        respondent_id='ID',
-        seed_id='S_ID',
-        seed='SEED',
-        recruiter_id='R_ID',
-        type='tree_uni',
-        boot_n=10000,
-        n_cores=8
-    )
-
-Performance Comparison
-----------------------
-
-The parallel bootstrap provides significant speedups:
-
-.. list-table:: Performance Comparison (252 observations)
-   :header-rows: 1
-
-   * - Cores
-     - Bootstrap Samples
-     - Standard Time
-     - Parallel Time
-     - Speedup
-   * - 1
-     - 1000
-     - 120s
-     - 120s
-     - 1.0x
-   * - 4
-     - 1000
-     - 120s
-     - 18s
-     - 6.7x
-   * - 8
-     - 1000
-     - 120s
-     - 12s
-     - 10.0x
-
-Complete Analysis Pipeline
---------------------------
-
-Here's a complete pipeline from data loading to final results::
-
-    import pandas as pd
-    from RDSTools import (
-        load_toy_data, RDSdata, RDSmean, RDStable, RDSlm, RDSglm,
-        RDSnetgraph, RDSmap, get_available_seeds
-    )
-
-    # Load data
-    data = pd.read_csv("survey.csv")
-
-    # Process RDS structure
-    rds_data = RDSdata(
+    rds_mean_imp = RDSdata(
         data=data,
         unique_id="ID",
         redeemed_coupon="CouponR",
         issued_coupons=["Coupon1", "Coupon2", "Coupon3"],
-        degree="Degree"
+        degree="Degree",
+        zero_degree="mean",
+        NA_degree="mean",
     )
 
-    # Descriptive statistics
-    age_mean = RDSmean(
-        x='Age',
+    print(rds_mean_imp["Degree"].describe())
+    print(rds_mean_imp["DEGREE_IMP"].describe())
+
+Following one recruitment chain
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To see how the new variables describe a chain, take a single seed and compare
+the drawing with the rows behind it:
+
+.. code-block:: python
+
+    RDSnetgraph(
         data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=1000,
-        n_cores=4
+        seed_ids=["13"],
+        waves=get_available_waves(rds_data),
+        layout="Tree",
     )
 
-    # Frequency tables
-    sex_table = RDStable(
-        x='Sex',
+    chain = rds_data[rds_data["S_ID"] == "13"].sort_values("WAVE")
+    print(chain[["ID", "R_ID", "S_ID", "WAVE", "SEED", "CP_ISSUED", "CP_USED"]])
+
+Each row's ``R_ID`` is the node one level above it in the tree, and ``WAVE``
+counts the steps from the seed.
+
+Sampling Variance
+-----------------
+
+The estimation functions run the bootstrap for you, but ``RDSboot`` lets you
+draw resamples directly. It returns only the resampled IDs and a resample
+number (``BOOT_N``); merge the result with ``rds_data`` to get the other
+variables. Respondents are sampled with replacement, so IDs can repeat.
+
+All three methods keep the number of seeds equal to the number in the original
+sample, while the number of recruits varies. Drawing a single resample
+(``boot_n=1``) with each method makes this easy to check.
+
+.. code-block:: python
+
+    n_seeds = rds_data["SEED"].sum()
+    print(f"Seeds in original sample: {n_seeds}")
+
+    for method in ["tree_uni", "tree_bi", "chain"]:
+        boot = RDSboot(
+            data=rds_data,
+            respondent_id="ID",
+            seed_id="S_ID",
+            seed="SEED",
+            recruiter_id="R_ID",
+            type=method,
+            boot_n=1,
+        )
+        resample = boot.merge(rds_data, on="ID")
+        print(f"{method:>9}: {len(resample)} respondents, "
+              f"{resample['SEED'].sum()} seeds")
+
+See :doc:`sampling_variance` for how each method selects nodes. For many
+resamples, ``RDSBootOptimizedParallel`` takes the same arguments plus
+``n_cores``.
+
+Estimation
+----------
+
+All four estimation functions take the output of ``RDSdata``. They share the
+same options for weighting (``weight``), variance estimation (``var_est``) and
+number of resamples (``boot_n``).
+
+Means
+~~~~~
+
+Start with an unweighted mean and naive (delta-method) standard errors:
+
+.. code-block:: python
+
+    print(RDSmean(x="Age", data=rds_data, var_est="naive"))
+
+Besides the estimate and its standard error, the output reports the number of
+rows in the data (``Data_n``), the number used after removing missing values
+(``Analysis_n``), whether weights were used, and the variance method.
+
+For a weighted analysis, pass a weight column. ``WEIGHT`` is the inverse of
+the imputed degree created by ``RDSdata``:
+
+.. code-block:: python
+
+    print(RDSmean(x="Age", data=rds_data, weight="WEIGHT"))
+
+With a bootstrap method, the output adds the number of resamples
+(``Iteration_n``) and a summary of the resample sizes:
+
+.. code-block:: python
+
+    print(RDSmean(
+        x="Age",
         data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=1000
-    )
+        weight="WEIGHT",
+        var_est="chain",
+        boot_n=50,
+    ))
 
-    race_sex_table = RDStable(
-        x='Sex',
-        y='Race',
+For categorical variables, ``RDSmean`` returns one proportion per level.
+``Race`` is stored as integer codes, so convert it to a category first;
+otherwise it is treated as numeric and you get a single mean:
+
+.. code-block:: python
+
+    rds_data["Sex"] = rds_data["Sex"].astype("category")
+    rds_data["Race"] = rds_data["Race"].astype("category")
+
+    print(RDSmean(x="Race", data=rds_data, weight="WEIGHT"))
+
+To estimate several variables at once, loop over the column names and stack
+the tidy ``results`` tables:
+
+.. code-block:: python
+
+    rows = []
+    for var in ["Race", "Sex"]:
+        res = RDSmean(x=var, data=rds_data, weight="WEIGHT").results
+        rows.append(res.assign(Variable=var))
+
+    summary = pd.concat(rows, ignore_index=True)
+    print(summary[["Variable", "Category", "Mean", "SE"]])
+
+Tables
+~~~~~~
+
+A one-way table needs only ``x`` and ``data``:
+
+.. code-block:: python
+
+    print(RDStable(x="Sex", data=rds_data))
+
+As with ``RDSmean``, a bootstrap method adds a summary of the resamples:
+
+.. code-block:: python
+
+    print(RDStable(x="Sex", data=rds_data, var_est="chain", boot_n=50))
+
+For a two-way table, add ``y``. ``margins`` sets what the proportions are
+taken over: row totals (1), column totals (2) or cell totals (3, the default).
+
+.. code-block:: python
+
+    print(RDStable(
+        x="Sex",
+        y="Race",
         data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=1000,
-        margins=1
-    )
+        var_est="chain",
+        boot_n=50,
+        margins=1,  # row proportions
+    ))
 
-    # Regression analysis
+The proportions from a one-way table match those from ``RDSmean`` on the same
+categorical variable, which is a useful check:
+
+.. code-block:: python
+
+    print(RDStable(x="Race", data=rds_data, weight="WEIGHT"))
+    print(RDSmean(x="Race", data=rds_data, weight="WEIGHT"))
+
+Counts in the table are always unweighted, even when a weight is supplied;
+only the proportions are weighted.
+
+Linear Regression
+~~~~~~~~~~~~~~~~~
+
+``RDSlm`` fits a linear model from a formula. The outcome must be numeric;
+wrap categorical predictors in ``C()``.
+
+.. code-block:: python
+
     model = RDSlm(
-        formula='Income ~ Age + C(Sex) + C(Race) + C(Education)',
+        formula="Age ~ C(Sex)",
         data=rds_data,
-        weight='WEIGHT',
-        var_est='tree_uni',
-        boot_n=2000,
-        n_cores=4
+        weight="WEIGHT",
+        var_est="chain",
+        boot_n=50,
+        residual_boot=True,
     )
-
-    # Visualizations
-    seeds = get_available_seeds(rds_data)
-
-    # Network graph
-    G = RDSnetgraph(
-        data=rds_data,
-        seed_ids=seeds[:2],
-        waves=[0, 1, 2, 3],
-        layout='Spring',
-        variable='Sex',
-        save_path='network.png'
-    )
-
-    # Geographic map
-    m = RDSmap(
-        data=rds_data,
-        lat='Latitude',
-        long='Longitude',
-        seed_ids=seeds[:2],
-        wave=[0, 1, 2, 3],
-        output_file='map.html',
-        open_browser=True
-    )
-
-    # Print results
-    print("Age Mean:")
-    print(age_mean)
-    print("\nSex Distribution:")
-    print(sex_table)
-    print("\nRegression Model:")
     print(model)
 
+A few things to know when reading the output:
+
+* With weights, ``scale_weight=True`` (the default) rescales them to sum to the
+  sample size.
+* With weights and ``var_est="naive"``, standard errors are HC0 sandwich
+  estimates.
+* With a bootstrap method, the coefficients come from the original fit, but
+  R-squared, the F-statistic, the residual standard error and the residual
+  degrees of freedom are averages over the resamples.
+* ``residual_boot=True`` uses the residual bootstrap. This helps when a sparse
+  category of a predictor is missing from some resamples.
+
+Logistic Regression
+~~~~~~~~~~~~~~~~~~~
+
+``RDSglm`` fits a logistic model and needs a binary outcome. A two-level
+outcome is coded so that the alphabetically first level is the baseline; the
+output states which level is modeled.
+
+.. code-block:: python
+
+    logit = RDSglm(
+        formula="Sex ~ Age",
+        data=rds_data,
+        weight="WEIGHT",
+        var_est="chain",
+        boot_n=50,
+        residual_boot=False,
+    )
+    print(logit)
+
+With a bootstrap method, the deviances, AIC and residual degrees of freedom are
+averages over the resamples.
+
+When the outcome has many missing values, some resamples can fail to fit and
+are dropped. The residual bootstrap usually avoids this. Compare the
+``Dropped_n`` line in the two outputs:
+
+.. code-block:: python
+
+    rds_miss = rds_data.copy()
+    rds_miss.loc[rds_miss.index[:100], "Sex"] = np.nan
+
+    for resid in [False, True]:
+        print(RDSglm(
+            formula="Sex ~ Age",
+            data=rds_miss,
+            weight="WEIGHT",
+            var_est="chain",
+            boot_n=50,
+            residual_boot=resid,
+        ))
+
+Visualization
+-------------
+
+Recruitment Networks
+~~~~~~~~~~~~~~~~~~~~
+
+``RDSnetgraph`` draws recruitment chains for chosen seeds and waves. Color the
+nodes by a categorical variable with ``variable``:
+
+.. code-block:: python
+
+    seeds = get_available_seeds(rds_data)
+
+    G = RDSnetgraph(
+        data=rds_data,
+        seed_ids=seeds[:3],
+        waves=[0, 1, 2, 3],
+        layout="Spring",
+        variable="Sex",
+        title="Recruitment Chain by Sex",
+    )
+
+To set the colors yourself, pass one color per category, in sorted order of
+the categories:
+
+.. code-block:: python
+
+    print(sorted(rds_data["Race"].dropna().unique()))
+
+    G = RDSnetgraph(
+        data=rds_data,
+        seed_ids=seeds[:3],
+        waves=[0, 1, 2, 3],
+        variable="Race",
+        colors=["#1b9e77", "#d95f02", "#7570b3"],
+        title="Recruitment Chain by Race",
+    )
+
+See :doc:`visualization` for all layouts and styling options.
+
+Mapping
+~~~~~~~
+
+When latitude and longitude are available, ``RDSmap`` plots respondents and
+the recruitment links between them on an interactive map. Check coordinate
+coverage first:
+
+.. code-block:: python
+
+    print_map_info(rds_data, lat_column="Latitude", lon_column="Longitude")
+
+Map the seeds alone, then the seeds with their recruits:
+
+.. code-block:: python
+
+    m_seeds = RDSmap(
+        data=rds_data,
+        lat="Latitude",
+        long="Longitude",
+        seed_ids=seeds,
+        wave=[0],
+        output_file="map_seeds.html",
+    )
+
+    m_all = RDSmap(
+        data=rds_data,
+        lat="Latitude",
+        long="Longitude",
+        seed_ids=seeds,
+        output_file="map_all_waves.html",
+    )
+
+Each call saves an HTML file you can open in a browser. In a Jupyter notebook,
+the returned map also displays inline.
