@@ -34,8 +34,9 @@ Setup
 The toy dataset has one row per respondent, with an ID, the coupon each
 respondent redeemed (``CouponR``, missing for seeds), up to three issued coupons
 (``Coupon1``-``Coupon3``), a self-reported network size (``Degree``), and a few
-survey variables (``Age``, ``Sex``, ``Race``, ``Outcome``, ``Latitude``,
-``Longitude``).
+survey variables: ``Age``, ``Sex`` (F/M), ``Race`` (coded 1-3), a continuous
+outcome ``Outcome_cont``, a binary outcome ``Outcome_cat`` (0/1), and
+``Latitude``/``Longitude``. It has 251 respondents and 10 seeds.
 
 Data Processing
 ---------------
@@ -279,7 +280,7 @@ wrap categorical predictors in ``C()``.
 .. code-block:: python
 
     model = RDSlm(
-        formula="Age ~ C(Sex)",
+        formula="Outcome_cont ~ Age + C(Sex)",
         data=rds_data,
         weight="WEIGHT",
         var_est="chain",
@@ -303,14 +304,14 @@ A few things to know when reading the output:
 Logistic Regression
 ~~~~~~~~~~~~~~~~~~~
 
-``RDSglm`` fits a logistic model and needs a binary outcome. A two-level
-outcome is coded so that the alphabetically first level is the baseline; the
-output states which level is modeled.
+``RDSglm`` fits a logistic model and needs a binary outcome. ``Outcome_cat`` is
+already coded 0/1, so 1 is the modeled event. (A text outcome with two levels
+is recoded so that the alphabetically first level is the baseline.)
 
 .. code-block:: python
 
     logit = RDSglm(
-        formula="Sex ~ Age",
+        formula="Outcome_cat ~ Age + C(Sex)",
         data=rds_data,
         weight="WEIGHT",
         var_est="chain",
@@ -329,11 +330,11 @@ are dropped. The residual bootstrap usually avoids this. Compare the
 .. code-block:: python
 
     rds_miss = rds_data.copy()
-    rds_miss.loc[rds_miss.index[:100], "Sex"] = np.nan
+    rds_miss.loc[rds_miss.index[:100], "Outcome_cat"] = np.nan
 
     for resid in [False, True]:
         print(RDSglm(
-            formula="Sex ~ Age",
+            formula="Outcome_cat ~ Age + C(Sex)",
             data=rds_miss,
             weight="WEIGHT",
             var_est="chain",
@@ -414,4 +415,11 @@ Map the seeds alone, then the seeds with their recruits:
     )
 
 Each call saves an HTML file you can open in a browser. In a Jupyter notebook,
-the returned map also displays inline.
+the returned map also displays inline. The map below is ``map_all_waves.html``
+from the toy data; drag and zoom to explore it.
+
+.. raw:: html
+
+   <iframe src="_static/map_all_waves.html" width="100%" height="450"
+           style="border:1px solid #ddd;" loading="lazy"
+           title="RDSmap output for the toy data"></iframe>
