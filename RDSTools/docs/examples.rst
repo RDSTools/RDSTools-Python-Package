@@ -251,15 +251,23 @@ the code below draws the recruitment tree with ID ``"13"`` as the seed.
     RDSnetgraph(
         data=rds_data,
         seed_ids=["13"],
-        waves=get_available_waves(rds_data),
+        waves=[0, 1, 2],
         layout="Tree",
+        title="Recruitment chain of seed 13",
+        vertex_size=700,
+        vertex_size_seed=1000,
+        label_size=12,
+        figsize=(6, 4),
     )
 
 .. image:: _static/netgraph_seed13_tree.png
    :alt: Recruitment tree for seed 13
    :width: 100%
 
-Check each row of the output data against the picture.
+The default node sizes are chosen for large networks, so for a small chain like
+this one the nodes are enlarged with ``vertex_size`` and ``vertex_size_seed``,
+and ``figsize`` is reduced so the tree fills the figure. Check each row of the
+output data against the picture.
 
 .. code-block:: python
 
